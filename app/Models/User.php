@@ -97,11 +97,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(TrainingGoal::class);
     }
 
-    public function coachQuestions()
-    {
-        return $this->hasMany(CoachQuestion::class);
-    }
-
     public function verenigingen()
     {
         return $this->belongsToMany(Vereniging::class, 'vereniging_user')

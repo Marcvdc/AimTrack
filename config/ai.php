@@ -2,7 +2,8 @@
 
 return [
     'driver' => env('AI_DRIVER', 'anthropic'), // informatief; ShooterCoach praat raw met de Anthropic Messages API
-    'model' => env('AI_MODEL', 'claude-haiku-4-5-20251001'),
+    // De enige plek voor het model, ook voor de Copilot-chat (#239). Leeg of null valt terug op de default.
+    'model' => env('AI_MODEL') ?: 'claude-haiku-4-5-20251001',
     'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
     'max_tokens' => (int) env('AI_MAX_TOKENS', 1024),
     'anthropic_version' => env('ANTHROPIC_VERSION', '2023-06-01'),
