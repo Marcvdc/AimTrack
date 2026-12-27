@@ -1,18 +1,18 @@
 # AI
 
-Laatst bijgewerkt: 2026-11-14
+Laatst bijgewerkt: 2026-12-07
 
 Dit document beschrijft hoe de AI-functionaliteit is ingericht en hoe je deze veilig en betrouwbaar gebruikt.
 
 ## Componenten
 - **Service:** `App\Services\Ai\ShooterCoach` – centraal entrypoint voor alle LLM-calls.
-- **Provider en key:** Anthropic (Claude). De key is per gebruiker (**AI-instellingen**, versleuteld opgeslagen); `App\Services\Ai\AiKeyResolver` kiest eerst de key van de gebruiker en dan de gedeelde key van de actieve vereniging. Zonder key staat AI uit (`AiKeyMissingException`). `AiKeyResolver` en `ShooterCoach` lezen `ANTHROPIC_API_KEY` niet. Alleen de Copilot-chat valt via `laravel/ai` terug op die variabele (`config('ai.providers.anthropic.key')`, standaard `env('ANTHROPIC_API_KEY')` in `vendor/laravel/ai/config/ai.php`), en alleen voor een gebruiker zonder eigen key; `InjectUserAnthropicKey` overschrijft die waarde zodra de gebruiker of de vereniging een key heeft. De AI-functies zijn zonder gebruikers- of verenigingskey wel verborgen (`AimtrackFeatureToggle::aiEnabled`), dus die fallback is in de UI nauwelijks bereikbaar.
-- **Config:** `config/ai.php` leest `AI_MODEL`, `ANTHROPIC_BASE_URL`, `AI_MAX_TOKENS`, `ANTHROPIC_VERSION` en de alert-instellingen uit `.env`. `OPENAI_API_KEY` en `AI_DRIVER=openai` zijn vervallen. Geen secrets in code of repo.
+- **Provider en key:** Anthropic (Claude). De key is per gebruiker (**AI-instellingen**, versleuteld opgeslagen); `App\Services\Ai\AiKeyResolver` kiest eerst de key van de gebruiker en dan de gedeelde key van de actieve vereniging. Zonder key staat AI uit (`AiKeyMissingException`). Er is geen serverbrede key (#239). `AiKeyResolver` en `ShooterCoach` lezen `ANTHROPIC_API_KEY` niet. `laravel/ai`, waar de Copilot-chat op draait, leest die variabele standaard wel (`config('ai.providers.anthropic.key')`, `env('ANTHROPIC_API_KEY')` in `vendor/laravel/ai/config/ai.php`). Daarom zet `AppServiceProvider` die waarde bij het opstarten leeg, en zet `InjectUserAnthropicKey` hem bij elke `copilot/stream`-call op de key van de gebruiker of de vereniging (of weer leeg als die er niet is). Een `ANTHROPIC_API_KEY` in `.env` wordt zo nooit gebruikt.
+- **Config:** `config/ai.php` leest `AI_MODEL` (ook het model van de Copilot-chat, via `AdminPanelProvider`), `ANTHROPIC_BASE_URL`, `AI_MAX_TOKENS`, `ANTHROPIC_VERSION` en de alert-instellingen uit `.env`. `OPENAI_API_KEY` en `AI_DRIVER=openai` zijn vervallen. Geen secrets in code of repo.
 - **Feature flag:** `aimtrack-ai` (Pennant, standaard via `FEATURE_AIMTRACK_AI`, alleen in `local` aan) plus een beschikbare key bepalen of de AI-functies zichtbaar zijn (`AimtrackFeatureToggle::aiEnabled`).
 - **Queue-jobs:**
   - `GenerateSessionReflectionJob` – bouwt prompt met sessiecontext (datum, locatie, wapens, notities) en vraagt om samenvatting/went_well/needs_improvement/next_focus.
   - `GenerateWeaponInsightJob` – bouwt prompt met historische sessies per wapen en vraagt om trends/typical_issues/recommendations.
-- **AI-coach:** de pagina `App\Filament\Pages\CoachPage` draait op `eslam-reda-div/filament-copilot`. Gesprekken worden door het Copilot-pakket bewaard (tabellen `copilot_conversations` en `copilot_messages`). De coach heeft tools om sessies, wapens, scoredrift en schutterscontext op te zoeken en om een trainingsdoel vast te leggen (`app/Filament/Copilot/Tools/`). De tabel `coach_questions` is verwijderd (`database/migrations/2026_04_26_120000_drop_coach_questions_table.php`). De middleware `InjectUserAnthropicKey` zet bij `copilot/stream` de key van de gebruiker neer.
+- **AI-coach:** de pagina `App\Filament\Pages\CoachPage` draait op `eslam-reda-div/filament-copilot`. Gesprekken worden door het Copilot-pakket bewaard (tabellen `copilot_conversations` en `copilot_messages`). De coach heeft tools om sessies, wapens, scoredrift en schutterscontext op te zoeken en om een trainingsdoel vast te leggen (`app/Filament/Copilot/Tools/`). De tabel `coach_questions` is verwijderd (`database/migrations/2026_04_26_120000_drop_coach_questions_table.php`). De middleware `InjectUserAnthropicKey` zet bij `copilot/stream` de key van de gebruiker of de vereniging neer, of maakt de key leeg als die er niet is. De provider van de chat is Anthropic (`COPILOT_PROVIDER`, standaard `anthropic`).
 
 ## Flow per use-case
 1. **Sessie-reflectie**: Filament-actie → queue-job → service-call → resultaat in `ai_reflections` → statuskolom in tabel/detail.

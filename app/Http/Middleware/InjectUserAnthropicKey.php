@@ -20,16 +20,13 @@ class InjectUserAnthropicKey
         }
 
         $user = $request->user();
+        $key = $user instanceof User ? $this->resolver->forUser($user) : null;
 
-        if ($user instanceof User) {
-            $key = $this->resolver->forUser($user);
-
-            if (filled($key)) {
-                config(['ai.providers.anthropic.key' => $key]);
-                // Veiligheidsnet: forceer herresolve mocht laravel/ai de provider al hebben opgebouwd.
-                app(AiManager::class)->forgetInstance('anthropic');
-            }
-        }
+        // Geen serverbrede fallback (#239): laravel/ai leest standaard ANTHROPIC_API_KEY,
+        // dus zonder key van de gebruiker of de vereniging maken we de key expliciet leeg.
+        config(['ai.providers.anthropic.key' => filled($key) ? $key : null]);
+        // Veiligheidsnet: forceer herresolve mocht laravel/ai de provider al hebben opgebouwd.
+        app(AiManager::class)->forgetInstance('anthropic');
 
         return $next($request);
     }

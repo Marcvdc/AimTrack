@@ -10,17 +10,23 @@ return [
     |--------------------------------------------------------------------------
     | Default AI Provider
     |--------------------------------------------------------------------------
+    | AimTrack gebruikt alleen Anthropic (Claude). AdminPanelProvider zet de
+    | provider ook expliciet op de plugin; deze default houdt de config gelijk.
     */
 
-    'provider' => env('COPILOT_PROVIDER', 'openai'),
+    'provider' => env('COPILOT_PROVIDER', 'anthropic'),
 
     /*
     |--------------------------------------------------------------------------
     | Default AI Model
     |--------------------------------------------------------------------------
+    | Het chatmodel komt uit AI_MODEL via config('ai.model'), dezelfde plek
+    | als voor reflecties en wapeninzichten; de default staat alleen in
+    | config/ai.php. AdminPanelProvider geeft dat model aan de plugin, dus
+    | deze waarde wordt niet gelezen. Er is geen apart COPILOT_MODEL.
     */
 
-    'model' => env('COPILOT_MODEL'),
+    'model' => null,
 
     /*
     |--------------------------------------------------------------------------

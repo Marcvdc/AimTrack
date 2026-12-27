@@ -121,7 +121,8 @@ class AdminPanelProvider extends PanelProvider
             ->plugins([
                 FilamentCopilotPlugin::make()
                     ->provider('anthropic')
-                    ->model('claude-haiku-4-5-20251001')
+                    // Eén plek voor het model: AI_MODEL via config/ai.php (#239).
+                    ->model(config('ai.model'))
                     // De system prompt staat in config/filament-copilot.php. Met een lege
                     // "extra" prompt voorkomen we dat het package diezelfde config-prompt
                     // nog een tweede keer als "## Additional Instructions" toevoegt.

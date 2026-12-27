@@ -45,6 +45,12 @@ class AppServiceProvider extends ServiceProvider
             Config::set('app.debug', false);
         }
 
+        // Geen serverbrede Anthropic-key (#239). laravel/ai leest standaard
+        // ANTHROPIC_API_KEY (vendor/laravel/ai/config/ai.php); die waarde zetten
+        // we overal leeg. InjectUserAnthropicKey zet op copilot/stream de key
+        // van de gebruiker of de vereniging.
+        Config::set('ai.providers.anthropic.key', null);
+
         Queue::failing(function (JobFailed $event): void {
             Log::error('Queue job mislukt', [
                 'job' => $event->job?->resolveName(),

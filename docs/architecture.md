@@ -1,6 +1,6 @@
 # Architectuur
 
-Laatst bijgewerkt: 2026-11-14
+Laatst bijgewerkt: 2026-12-27
 
 Deze sectie beschrijft hoe AimTrack is opgebouwd (Laravel 12, PHP 8.4/8.5, Filament 5, Livewire 4; de exacte versies staan in `composer.lock`) en hoe de belangrijkste componenten samenwerken. De app draait met één database en standaard Laravel-auth. Gebruikers kunnen lid worden van een vereniging; er is geen aparte database of subdomein per vereniging. De app is gecontaineriseerd.
 
@@ -32,7 +32,7 @@ Deze sectie beschrijft hoe AimTrack is opgebouwd (Laravel 12, PHP 8.4/8.5, Filam
 - **Sessies**: gebruiker maakt sessie + repeater met wapens/afstanden → opslag in `sessions` + `session_weapons` + bijlagen in `attachments`.
 - **AI-reflectie per sessie**: Filament-actie of event dispatcht `GenerateSessionReflectionJob` → job laadt sessiecontext → roept `ShooterCoach::generateSessionReflection` → bewaart `ai_reflections` met status.
 - **AI-trends per wapen**: Filament-actie dispatcht `GenerateWeaponInsightJob` → job haalt gebruiksdata voor wapen op → roept `ShooterCoach::generateWeaponInsight` → bewaart `ai_weapon_insights`.
-- **AI-coach**: de coachpagina toont de Copilot-chat → de tools lezen sessies, wapens en scoredrift van de ingelogde gebruiker → het gesprek wordt door het Copilot-pakket bewaard in `copilot_conversations`. De middleware `InjectUserAnthropicKey` zet de key van de gebruiker neer bij `copilot/stream`.
+- **AI-coach**: de coachpagina toont de Copilot-chat → de tools lezen sessies, wapens en scoredrift van de ingelogde gebruiker → het gesprek wordt door het Copilot-pakket bewaard in `copilot_conversations`. De middleware `InjectUserAnthropicKey` zet bij `copilot/stream` de key van de gebruiker of de vereniging neer, of maakt de key leeg als die er niet is.
 - **Schotenbord**: `SessionShotBoard` legt schoten vast via `SessionShotService`; `ShotScoringService` berekent de score.
 - **Export**: Filament Export-page stelt de filters samen → redirect naar `exports.sessions.download` → `ExportSessionsRequest` valideert periode, formaat en wapenfilter (NL-meldingen, terug naar de exportpagina bij een fout) → `SessionExportController` roept `SessionExportService` → bouwt dataset → streamt CSV of rendert PDF view met disclaimer. De route draait achter `auth` en `throttle:10,1`, want de PDF-render is de zwaarste aanroep van de app.
 
