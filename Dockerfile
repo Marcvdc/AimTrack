@@ -120,6 +120,17 @@ COPY . .
 RUN chmod +x docker/backup/*.sh scripts/backup-dev-db.sh
 COPY --from=frontend /opt/artifacts/public-build ./public/build
 
+# De CSS, JS en fonts van Filament en zijn plugins (public/css, public/js, public/fonts)
+# staan niet in git en composer install draait hierboven met --no-scripts. Zonder deze
+# stap geeft /admin er 404's op. Hier en niet in de entrypoint: ze horen bij de vendor
+# van deze build, een fout breekt de build in plaats van de site, en de rsync --delete
+# van de entrypoint zou los gepubliceerde bestanden bij elke boot weer weghalen. Om die
+# laatste reden staat ook de symlink public/storage in het image. De providerlijsten die
+# artisan onderweg schrijft horen niet in het image (#181).
+RUN php artisan filament:assets \
+    && php artisan storage:link \
+    && rm -f bootstrap/cache/*.php
+
 # Pristine kopie van de volledige applicatie. De entrypoint synct deze bij elke
 # boot naar /var/www/html (het gedeelde app_code-volume), zodat een named volume
 # na de eerste deploy niet de oude code blijft serveren. Zie docker/entrypoint.sh.

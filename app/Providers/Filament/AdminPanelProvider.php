@@ -46,7 +46,7 @@ class AdminPanelProvider extends PanelProvider
             ->darkModeBrandLogo(fn (): HtmlString => new HtmlString(
                 Blade::render('<x-aimtrack.wordmark size="28" />')
             ))
-            ->favicon(asset('img/aimtrack-logo.svg'))
+            ->favicon(fn (): string => asset('img/aimtrack-logo.svg'))
             ->colors([
                 'primary' => Color::hex('#64f4b3'),
             ])

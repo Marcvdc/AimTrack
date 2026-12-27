@@ -363,3 +363,8 @@ jobs:
           tags: aimtrack:ci-${{ github.sha }}
           cache-from: type=gha,scope=ci
           cache-to: type=gha,mode=max,scope=ci
+
+      # De bestanden van het Filament-paneel staan niet in git. Ontbreken ze in het image,
+      # dan is /admin kaal terwijl build en tests groen zijn.
+      - name: Check panel assets in production image
+        run: scripts/controleer-image-assets.sh "aimtrack:ci-${{ github.sha }}"
