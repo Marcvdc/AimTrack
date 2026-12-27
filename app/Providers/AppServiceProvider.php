@@ -67,6 +67,11 @@ class AppServiceProvider extends ServiceProvider
         // van de gebruiker of de vereniging.
         Config::set('ai.providers.anthropic.key', null);
 
+        // Livewire keurt elke upload eerst zelf, standaard tot 12 MB, en een grote
+        // telefoonfoto strandde daar op een algemene fout. nginx en PHP laten 20 MB
+        // door; elk uploadveld houdt daarnaast zijn eigen maxSize.
+        Config::set('livewire.temporary_file_upload.rules', ['required', 'file', 'max:19456']);
+
         Queue::failing(function (JobFailed $event): void {
             Log::error('Queue job mislukt', [
                 'job' => $event->job?->resolveName(),

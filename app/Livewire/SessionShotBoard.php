@@ -2,13 +2,14 @@
 
 namespace App\Livewire;
 
-use App\Jobs\AnalyzeTurnPhotoJob;
 use App\Models\Session;
 use App\Models\SessionShot;
 use App\Models\SessionTurnAnalysis;
 use App\Services\Sessions\SessionShotService;
 use App\Services\Sessions\ShotScoringService;
+use App\Services\Sessions\TurnPhotoAnalysisService;
 use App\Support\DateFormat;
+use App\Support\Features\AimtrackFeatureToggle;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -29,8 +30,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Livewire\Attributes\On;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class SessionShotBoard extends Component implements HasActions, HasSchemas, HasTable
@@ -380,6 +381,7 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
                 'score' => $shot->score,
                 'ring' => $shot->ring,
                 'turn_index' => $shot->turn_index,
+                'number' => $shot->shot_index + 1,
                 'turn_label' => $this->makeTurnLabel($shot->turn_index),
                 'color' => $this->getTurnColor($shot->turn_index),
             ])
@@ -491,15 +493,21 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
             ->label('Foto uploaden')
             ->icon('heroicon-m-camera')
             ->modalHeading('Foto van de roos')
-            ->modalDescription('AimTrack zet de verse kogelgaten om in markers. Oude treffers onder een plakker worden overgeslagen.')
+            ->modalDescription('AimTrack zet de verse kogelgaten om in markers. Oude treffers onder een plakker worden overgeslagen. '
+                .'Een nieuwe foto vervangt de schoten uit de vorige foto van deze beurt.')
             ->modalSubmitActionLabel('Analyseren')
             /*
              * ALL_TURNS_VALUE is de sentinel voor de weergave van alle beurten
              * samen, geen beurt waar een foto bij hoort. Zonder deze grens landt
              * de analyse op turn_index -1, en die kolom dwingt dat niet af op
              * pgsql en SQL Server.
+             *
+             * Zonder AI-vlag of Claude-key faalt elke analyse gegarandeerd, dus dan
+             * is er geen knop, net als bij de andere AI-acties.
              */
-            ->visible(fn (): bool => $this->mayEdit() && $this->currentTurnIndex !== self::ALL_TURNS_VALUE)
+            ->visible(fn (AimtrackFeatureToggle $features): bool => $this->mayEdit()
+                && $this->currentTurnIndex !== self::ALL_TURNS_VALUE
+                && $features->aiEnabled())
             ->schema([
                 FileUpload::make('photo')
                     ->label('Foto')
@@ -508,7 +516,8 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
                     // ImageMagick leest het. Zonder deze regel weigert de upload al
                     // voordat de analyse eraan toekomt.
                     ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/heic', 'image/heif'])
-                    ->maxSize(20480)
+                    // Onder de 20 MB van nginx en PHP, en gelijk aan de Livewire-grens in AppServiceProvider.
+                    ->maxSize(19456)
                     ->disk('local')
                     ->directory('turn-photos')
                     ->visibility('private')
@@ -522,29 +531,12 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
                     ->helperText('Laat leeg als je het niet zeker weet. Er wordt nooit een plakker '
                         .'als schot geplaatst om aan dit aantal te komen.'),
             ])
-            ->action(function (array $data): void {
+            ->action(function (array $data, TurnPhotoAnalysisService $analyses): void {
                 $expected = filled($data['expected_shot_count'] ?? null)
                     ? (int) $data['expected_shot_count']
                     : null;
 
-                SessionTurnAnalysis::updateOrCreate(
-                    ['session_id' => $this->session->id, 'turn_index' => $this->currentTurnIndex],
-                    [
-                        'status' => SessionTurnAnalysis::STATUS_PENDING,
-                        'needs_review' => true,
-                        'review_reason' => 'De foto wordt geanalyseerd.',
-                        'expected_shot_count' => $expected,
-                        'photo_path' => $data['photo'],
-                    ],
-                );
-
-                AnalyzeTurnPhotoJob::dispatch(
-                    $this->session,
-                    $this->currentTurnIndex,
-                    $data['photo'],
-                    $expected,
-                    'local',
-                );
+                $analyses->queue($this->session, $this->currentTurnIndex, $data['photo'], $expected, 'local');
 
                 $this->loadTurnAnalyses();
 
@@ -569,17 +561,19 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
     /**
      * Bevestigt de beurt: de schutter heeft de markers gezien en akkoord bevonden.
      */
-    public function confirmTurnReview(): void
+    public function confirmTurnReview(TurnPhotoAnalysisService $analyses): void
     {
         if (! $this->mayEdit()) {
             return;
         }
 
-        SessionTurnAnalysis::where('session_id', $this->session->id)
-            ->where('turn_index', $this->currentTurnIndex)
-            ->update(['needs_review' => false, 'review_reason' => null]);
+        $confirmed = $analyses->confirm($this->session, $this->currentTurnIndex);
 
         $this->loadTurnAnalyses();
+
+        if (! $confirmed) {
+            return;
+        }
 
         Notification::make()->title('Beurt bevestigd')->success()->send();
     }
@@ -657,6 +651,7 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
                     ->icon('heroicon-m-trash')
                     ->visible(fn () => $this->canEdit)
                     ->requiresConfirmation()
+                    ->modalHeading(fn (SessionShot $record): string => 'Schot '.($record->shot_index + 1).' verwijderen?')
                     ->action(fn (SessionShot $record) => $this->deleteShot($record->id)),
             ])
             ->emptyStateHeading('Nog geen schoten geregistreerd')

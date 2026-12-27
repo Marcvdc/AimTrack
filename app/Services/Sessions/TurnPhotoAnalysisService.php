@@ -3,6 +3,7 @@
 namespace App\Services\Sessions;
 
 use App\Enums\TargetType;
+use App\Jobs\AnalyzeTurnPhotoJob;
 use App\Models\Session;
 use App\Models\SessionTurnAnalysis;
 use App\Services\Ai\AiKeyResolver;
@@ -14,6 +15,7 @@ use App\Services\Vision\VisionAnalysisResult;
 use App\Services\Vision\VisionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 
 /**
  * Zet een foto van een beurt om in schoten op het schotbord.
@@ -35,6 +37,46 @@ class TurnPhotoAnalysisService
         private readonly SessionShotService $shots,
         private readonly AiKeyResolver $keys,
     ) {}
+
+    /**
+     * Zet de foto van een beurt klaar voor herkenning in de wachtrij. De beurt staat
+     * vanaf nu op 'bezig', zodat de schutter ziet dat er iets loopt.
+     */
+    public function queue(
+        Session $session,
+        int $turnIndex,
+        string $photoPath,
+        ?int $expectedShotCount,
+        string $disk,
+    ): SessionTurnAnalysis {
+        if ($turnIndex < 0) {
+            throw new InvalidArgumentException('Een foto hoort bij een echte beurt, niet bij alle beurten samen.');
+        }
+
+        $analysis = $this->store($session, $turnIndex, [
+            'status' => SessionTurnAnalysis::STATUS_PENDING,
+            'needs_review' => true,
+            'review_reason' => 'De foto wordt geanalyseerd.',
+            'expected_shot_count' => $expectedShotCount,
+            'photo_path' => $photoPath,
+        ]);
+
+        AnalyzeTurnPhotoJob::dispatch($session, $turnIndex, $photoPath, $expectedShotCount, $disk);
+
+        return $analysis;
+    }
+
+    /**
+     * De schutter heeft de markers van deze beurt gezien en akkoord bevonden. Een
+     * beurt waarvan de analyse nog loopt of mislukt is, valt niet te bevestigen.
+     */
+    public function confirm(Session $session, int $turnIndex): bool
+    {
+        return $session->turnAnalyses()
+            ->where('turn_index', $turnIndex)
+            ->where('status', SessionTurnAnalysis::STATUS_DONE)
+            ->update(['needs_review' => false, 'review_reason' => null]) > 0;
+    }
 
     public function analyze(
         Session $session,

@@ -5,9 +5,13 @@ declare(strict_types=1);
 use App\Enums\VerenigingRol;
 use App\Livewire\SessionShotBoard;
 use App\Models\Session;
+use App\Models\SessionTurnAnalysis;
 use App\Models\User;
 use App\Models\Vereniging;
+use App\Services\Sessions\SessionShotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Pennant\Feature;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -65,7 +69,7 @@ test('het bewerkrecht wordt per actie getoetst en niet alleen bij het openen', f
      */
     $eigenaar = User::factory()->create();
     $session = Session::factory()->for($eigenaar)->create();
-    $shot = app(App\Services\Sessions\SessionShotService::class)
+    $shot = app(SessionShotService::class)
         ->recordShot($session, 0, 0.5, 0.5);
 
     $component = Livewire::actingAs($eigenaar)
@@ -77,4 +81,31 @@ test('het bewerkrecht wordt per actie getoetst en niet alleen bij het openen', f
     $component->call('moveShot', $shot->id, 0.9, 0.9);
 
     expect(round((float) $shot->fresh()->x_normalized, 3))->toBe(0.5);
+});
+
+test('een meekijker met een eigen Claude-key kan niet uploaden, verslepen, verwijderen of bevestigen', function (): void {
+    Queue::fake();
+    [$coach, $session] = coachEnSessieVanLid();
+    $coach->forceFill(['anthropic_api_key' => 'sk-ant-coach'])->save();
+    Feature::for($coach)->activate('aimtrack-ai');
+    $shot = app(SessionShotService::class)->recordShot($session, 0, 0.5, 0.5);
+    $analysis = SessionTurnAnalysis::create([
+        'session_id' => $session->id,
+        'turn_index' => 0,
+        'status' => SessionTurnAnalysis::STATUS_DONE,
+        'needs_review' => true,
+    ]);
+
+    Livewire::actingAs($coach)
+        ->test(SessionShotBoard::class, ['session' => $session])
+        ->assertActionHidden('uploadTurnPhoto')
+        ->call('recordShot', 0.1, 0.1)
+        ->call('moveShot', $shot->id, 0.9, 0.9)
+        ->call('deleteShot', $shot->id)
+        ->call('confirmTurnReview');
+
+    expect($session->shots()->count())->toBe(1)
+        ->and(round((float) $shot->fresh()->x_normalized, 3))->toBe(0.5)
+        ->and($analysis->fresh()->needs_review)->toBeTrue();
+    Queue::assertNothingPushed();
 });

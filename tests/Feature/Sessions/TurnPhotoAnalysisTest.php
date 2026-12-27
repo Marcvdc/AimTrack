@@ -249,3 +249,20 @@ test('een omgevallen job laat de beurt niet stil hangen', function (): void {
         ->and($analysis->status)->toBe(SessionTurnAnalysis::STATUS_FAILED)
         ->and($analysis->review_reason)->toContain('handmatig');
 });
+
+test('een nieuwe foto telt een eerder versleept schot niet dubbel', function (): void {
+    fakeTurnVision([shot(0.2, 0.2, 8)]);
+
+    $session = photoSession();
+    $service = app(TurnPhotoAnalysisService::class);
+    $shots = app(SessionShotService::class);
+
+    $service->analyze($session, 0, storeTurnPhoto(), 1, 'local');
+    $shots->moveShot($session->shots()->first(), 0.4, 0.4);
+    $shots->recordShot($session, 0, 0.7, 0.7);
+
+    $service->analyze($session, 0, storeTurnPhoto(), 1, 'local');
+
+    expect($session->shots()->orderBy('source')->pluck('source')->all())
+        ->toBe([SessionShotService::SOURCE_MANUAL, SessionShotService::SOURCE_PHOTO]);
+});

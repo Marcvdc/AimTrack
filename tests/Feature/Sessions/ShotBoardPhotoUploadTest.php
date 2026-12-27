@@ -8,10 +8,13 @@ use App\Livewire\SessionShotBoard;
 use App\Models\Session;
 use App\Models\SessionTurnAnalysis;
 use App\Models\User;
+use App\Services\Sessions\SessionShotService;
+use App\Services\Sessions\TurnPhotoAnalysisService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Pennant\Feature;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -20,6 +23,7 @@ function boardSession(): Session
 {
     $user = User::factory()->create(['anthropic_api_key' => 'sk-ant-user-key']);
     test()->actingAs($user);
+    Feature::for($user)->activate('aimtrack-ai');
 
     return Session::factory()->create([
         'user_id' => $user->id,
@@ -111,6 +115,77 @@ test('uploaden kan niet terwijl het bord op alle beurten staat', function (): vo
 
     expect(SessionTurnAnalysis::where('turn_index', SessionShotBoard::ALL_TURNS_VALUE)->exists())->toBeFalse();
     Queue::assertNothingPushed();
+});
+
+test('zonder Claude-key is er geen uploadknop, want de analyse kan dan alleen mislukken', function (): void {
+    $user = User::factory()->create(['anthropic_api_key' => null]);
+    $this->actingAs($user);
+    Feature::for($user)->activate('aimtrack-ai');
+
+    Livewire::test(SessionShotBoard::class, ['session' => Session::factory()->create(['user_id' => $user->id])])
+        ->assertActionHidden('uploadTurnPhoto');
+});
+
+test('met de AI-vlag uit is er geen uploadknop', function (): void {
+    $session = boardSession();
+    Feature::for(auth()->user())->deactivate('aimtrack-ai');
+
+    Livewire::test(SessionShotBoard::class, ['session' => $session])
+        ->assertActionHidden('uploadTurnPhoto');
+});
+
+test('de service weigert een foto voor alle beurten samen', function (): void {
+    Queue::fake();
+
+    expect(fn () => app(TurnPhotoAnalysisService::class)
+        ->queue(boardSession(), SessionShotBoard::ALL_TURNS_VALUE, 'turn-photos/x.jpg', null, 'local'))
+        ->toThrow(InvalidArgumentException::class);
+
+    expect(SessionTurnAnalysis::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+test('het bord ververst zichzelf alleen zolang de analyse loopt', function (): void {
+    $session = boardSession();
+    $analysis = SessionTurnAnalysis::create([
+        'session_id' => $session->id,
+        'turn_index' => 0,
+        'status' => SessionTurnAnalysis::STATUS_PENDING,
+        'needs_review' => true,
+        'review_reason' => 'De foto wordt geanalyseerd.',
+    ]);
+
+    $board = Livewire::test(SessionShotBoard::class, ['session' => $session])
+        ->assertSeeHtml('wire:poll.5s="refreshData"');
+
+    app(SessionShotService::class)->recordShot($session, 0, 0.5, 0.5, source: SessionShotService::SOURCE_PHOTO);
+    $analysis->update(['status' => SessionTurnAnalysis::STATUS_DONE, 'review_reason' => 'Controleer de markers.']);
+
+    $board->call('refreshData')
+        ->assertCount('markers', 1)
+        ->assertSee('Beurt bevestigen')
+        ->assertDontSeeHtml('wire:poll');
+});
+
+test('een beurt waarvan de analyse nog loopt is niet te bevestigen', function (): void {
+    $session = boardSession();
+    $analysis = SessionTurnAnalysis::create([
+        'session_id' => $session->id,
+        'turn_index' => 0,
+        'status' => SessionTurnAnalysis::STATUS_PENDING,
+        'needs_review' => true,
+    ]);
+
+    Livewire::test(SessionShotBoard::class, ['session' => $session])
+        ->call('confirmTurnReview')
+        ->assertNotNotified();
+
+    expect($analysis->fresh()->needs_review)->toBeTrue();
+});
+
+test('de tijdelijke upload van Livewire laat dezelfde fotogrootte toe als het veld', function (): void {
+    // De standaard van Livewire is 12 MB en die zou een grote telefoonfoto afkeuren.
+    expect(config('livewire.temporary_file_upload.rules'))->toContain('max:19456');
 });
 
 test('een beurt die gecontroleerd moet worden toont de melding op het bord', function (): void {

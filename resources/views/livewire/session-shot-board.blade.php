@@ -72,6 +72,7 @@
     @php($turnAnalysis = $this->currentTurnAnalysis())
     @if ($turnAnalysis && ($turnAnalysis['needs_review'] ?? false))
         <div role="status"
+            @if (($turnAnalysis['status'] ?? '') === 'pending') wire:poll.5s="refreshData" @endif
             style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--at-r-lg); border: 1px solid var(--at-line); background: var(--at-panel-2); color: var(--at-text); font-size: 13px;">
             <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: var(--at-accent); color: var(--at-cta-text); font-weight: 600; font-size: 12px;">
                 @if (($turnAnalysis['status'] ?? '') === 'pending')
@@ -354,6 +355,23 @@
                         ctx.lineWidth = Math.max(2, size * 0.004);
                         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
                         ctx.stroke();
+
+                        // Hetzelfde nummer als in de tabel, want op een telefoon verwijder
+                        // je daar. Over alle beurten samen zijn de nummers niet uniek.
+                        if (marker.number && Number(this.currentTurn) !== this.allTurnsValue) {
+                            const onRightEdge = x > size * 0.92;
+
+                            ctx.font = `600 ${Math.max(12, Math.floor(size * 0.026))}px 'Inter', sans-serif`;
+                            ctx.textAlign = onRightEdge ? 'right' : 'left';
+                            ctx.textBaseline = 'middle';
+                            ctx.lineWidth = 3;
+                            ctx.strokeStyle = '#020617';
+                            ctx.fillStyle = '#ffffff';
+                            const labelX = x + (radius + 4) * (onRightEdge ? -1 : 1);
+                            ctx.strokeText(marker.number, labelX, y);
+                            ctx.fillText(marker.number, labelX, y);
+                        }
+
                         ctx.restore();
                     });
                 },

@@ -135,3 +135,14 @@ test('het bord vertelt dat je een marker kunt verslepen', function (): void {
     Livewire::test(SessionShotBoard::class, ['session' => correctionSession()])
         ->assertSee('SLEEP EEN MARKER');
 });
+
+test('een marker draagt hetzelfde nummer als de rij in de tabel', function (): void {
+    $session = correctionSession();
+    $service = app(SessionShotService::class);
+    $service->recordShot($session, 0, 0.3, 0.3);
+    $tweede = $service->recordShot($session, 0, 0.6, 0.6);
+
+    Livewire::test(SessionShotBoard::class, ['session' => $session])
+        ->assertSet('markers.1.id', $tweede->id)
+        ->assertSet('markers.1.number', 2);
+});

@@ -54,14 +54,15 @@ class SessionShotService
      * Wist de schoten die eerder uit een foto van deze beurt zijn gekomen.
      *
      * Een beurt opnieuw analyseren moet de vorige uitkomst vervangen en niet
-     * verdubbelen. Handmatig geplaatste en met de hand gecorrigeerde schoten blijven
-     * staan: die zijn door een mens neergezet en mag een job niet weggooien.
+     * verdubbelen. Een versleept fotoschot hoort bij die vorige uitkomst: de nieuwe
+     * analyse vindt hetzelfde gat opnieuw, dus blijft het staan, dan telt het dubbel.
+     * Handmatig geplaatste schoten blijven wel staan; die kwamen niet uit een foto.
      */
     public function clearPhotoShots(Session $session, int $turnIndex): int
     {
         return $session->shots()
             ->where('turn_index', $turnIndex)
-            ->where('source', self::SOURCE_PHOTO)
+            ->whereIn('source', [self::SOURCE_PHOTO, self::SOURCE_PHOTO_CORRECTED])
             ->delete();
     }
 
