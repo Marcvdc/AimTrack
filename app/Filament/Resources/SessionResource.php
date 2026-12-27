@@ -121,7 +121,9 @@ class SessionResource extends Resource implements CopilotResourceContract
                         return;
                     }
 
-                    $location = Location::query()->find($state);
+                    $location = Location::query()
+                        ->where('user_id', auth()->id())
+                        ->find($state);
 
                     if ($location) {
                         $set('range_name', $location->name);
@@ -141,7 +143,9 @@ class SessionResource extends Resource implements CopilotResourceContract
                         return;
                     }
 
-                    $location = Location::query()->find($state);
+                    $location = Location::query()
+                        ->where('user_id', auth()->id())
+                        ->find($state);
 
                     if ($location) {
                         $set('location', $location->name);
@@ -214,7 +218,9 @@ class SessionResource extends Resource implements CopilotResourceContract
                             return;
                         }
 
-                        $ammoType = AmmoType::query()->find($state);
+                        $ammoType = AmmoType::query()
+                            ->where('user_id', auth()->id())
+                            ->find($state);
 
                         if ($ammoType) {
                             $set('ammo_type', $ammoType->name);
@@ -354,7 +360,11 @@ class SessionResource extends Resource implements CopilotResourceContract
                     }),
                 SelectFilter::make('weapon')
                     ->label('Wapen')
-                    ->relationship('sessionWeapons.weapon', 'name'),
+                    ->relationship(
+                        name: 'sessionWeapons.weapon',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query): Builder => $query->where('user_id', auth()->id()),
+                    ),
             ])
             ->recordActions([
                 ViewAction::make(),
