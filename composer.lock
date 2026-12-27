@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d59c8e81d617dd614783993fd6bf0ad0",
+    "content-hash": "e32ba7a9bf40bb9d7a6d36d392dc624c",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -11660,6 +11660,81 @@
             ],
             "time": "2026-12-14T00:10:13+00:00",
             "published-time": "2026-12-14T00:10:49+00:00"
+        },
+        {
+            "name": "gonetone/laravel-boost-windsurf-extension",
+            "version": "v2.2.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/GoneTone/laravel-boost-windsurf-extension.git",
+                "reference": "61ac88bb19dd184277e349dbaee91b73f0bc478c"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/GoneTone/laravel-boost-windsurf-extension/zipball/61ac88bb19dd184277e349dbaee91b73f0bc478c",
+                "reference": "61ac88bb19dd184277e349dbaee91b73f0bc478c",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/support": "^11.45.3|^12.41.1|^13.0",
+                "laravel/boost": "^2.1.6",
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.27.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "GoneTone\\LaravelBoostWindsurf\\WindsurfServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "GoneTone\\LaravelBoostWindsurf\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "GoneTone",
+                    "homepage": "https://github.com/GoneTone"
+                }
+            ],
+            "description": "Laravel Boost extension package that provides Windsurf editor and Windsurf JetBrains plugin integration.",
+            "keywords": [
+                "ai",
+                "boost",
+                "dev",
+                "development",
+                "editor",
+                "ide",
+                "jetbrains",
+                "laravel",
+                "phpstorm",
+                "windsurf"
+            ],
+            "support": {
+                "issues": "https://github.com/GoneTone/laravel-boost-windsurf-extension/issues",
+                "source": "https://github.com/GoneTone/laravel-boost-windsurf-extension"
+            },
+            "funding": [
+                {
+                    "url": "https://donate.reh.tw/",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://paypal.me/GoneTone",
+                    "type": "custom"
+                }
+            ],
+            "time": "2026-03-07T09:47:06+00:00",
+            "published-time": "2026-03-07T09:50:59+00:00"
         },
         {
             "name": "hamcrest/hamcrest-php",
