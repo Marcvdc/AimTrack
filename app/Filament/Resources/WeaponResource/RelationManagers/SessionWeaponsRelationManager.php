@@ -4,6 +4,7 @@ namespace App\Filament\Resources\WeaponResource\RelationManagers;
 
 use App\Enums\Deviation;
 use App\Models\AmmoType;
+use App\Support\DateFormat;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -37,7 +38,7 @@ class SessionWeaponsRelationManager extends RelationManager
                     )
                     ->getOptionLabelFromRecordUsing(fn ($record) => sprintf(
                         '%s - %s (%s)',
-                        optional($record->date)->format('Y-m-d'),
+                        DateFormat::date($record->date),
                         $record->range_name ?? 'onbekend',
                         $record->location ?? 'locatie n.v.t.',
                     ))
@@ -70,7 +71,9 @@ class SessionWeaponsRelationManager extends RelationManager
                             return;
                         }
 
-                        $ammoType = AmmoType::query()->find($state);
+                        $ammoType = AmmoType::query()
+                            ->where('user_id', auth()->id())
+                            ->find($state);
 
                         if ($ammoType) {
                             $set('ammo_type', $ammoType->name);
@@ -84,7 +87,7 @@ class SessionWeaponsRelationManager extends RelationManager
                     ->label('Afwijking')
                     ->options(
                         collect(Deviation::cases())
-                            ->mapWithKeys(fn (Deviation $deviation) => [$deviation->value => ucfirst($deviation->value)])
+                            ->mapWithKeys(fn (Deviation $deviation) => [$deviation->value => $deviation->label()])
                             ->all(),
                     )
                     ->native(false),
@@ -104,7 +107,9 @@ class SessionWeaponsRelationManager extends RelationManager
                 TextColumn::make('distance_m')->label('Afstand (m)'),
                 TextColumn::make('rounds_fired')->label('Patronen'),
                 TextColumn::make('ammo_type')->label('Munitie'),
-                TextColumn::make('deviation')->label('Afwijking'),
+                TextColumn::make('deviation')
+                    ->label('Afwijking')
+                    ->formatStateUsing(fn (?Deviation $state): ?string => $state?->label()),
             ])
             ->filters([
                 Filter::make('periode')

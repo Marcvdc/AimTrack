@@ -1,0 +1,7 @@
+# Controles voor hobby-ontwikkeling (controles.sh van de plugin). Een commando per regel,
+# uitgevoerd met bash -c vanuit de repo-root. PHP draait via docker als de host-gebruiker,
+# zie scripts/docker-php.sh. Dezelfde controles als de CI: Pint, de testsuite en composer audit.
+bash scripts/docker-php.sh vendor/bin/pint --test
+bash scripts/docker-php.sh vendor/bin/pest
+bash scripts/docker-php.sh composer audit --locked
+bash -n scripts/docker-php.sh && shellcheck scripts/docker-php.sh

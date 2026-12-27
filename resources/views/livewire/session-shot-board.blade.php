@@ -1,18 +1,5 @@
-<div class="mt-6 space-y-6" x-data="{
-        deleteConfirmationMessage: '',
-        pendingDeleteShotId: null,
-        ...targetBoard({
-            recordShot: (x, y) => $wire.recordShot(x, y),
-                moveShot: (id, x, y) => $wire.moveShot(id, x, y),
-            canEdit: @js($canEdit),
-            rawMarkers: @entangle('markers').live,
-            turns: @entangle('turnOptions').live,
-            currentTurn: @entangle('currentTurnIndex').live,
-            turnLegend: @entangle('turnLegend').live,
-            showRings: @entangle('showRings').live,
-            allTurnsValue: @js(\App\Livewire\SessionShotBoard::ALL_TURNS_VALUE),
-        })
-    }">
+<div class="mt-6 space-y-6" x-data="{ deleteConfirmationMessage: '' }"
+    x-on:shot-delete-requested="deleteConfirmationMessage = $event.detail.message">
     @php
         $legendEntries = collect($turnLegend ?? [])->map(fn ($entry) => [
             'label' => $entry['label'] ?? 'Beurt',
@@ -69,9 +56,7 @@
                 <x-filament::icon icon="heroicon-m-plus" class="h-4 w-4" />
                 Nieuwe beurt
             </button>
-        @endif
 
-        @if ($canEdit)
             {{ $this->uploadTurnPhotoAction }}
         @endif
 
@@ -109,7 +94,6 @@
         </div>
     @endif
 
-
     <div style="display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--at-panel); border: 1px solid var(--at-line); border-radius: var(--at-r-2xl);">
         <div
             x-data="targetBoard({
@@ -124,9 +108,8 @@
                 allTurnsValue: @js(\App\Livewire\SessionShotBoard::ALL_TURNS_VALUE),
             })"
             class="w-full flex flex-col lg:flex-row gap-6"
-            x-on:keydown.escape.window="closeContextMenu()"
         >
-            <!-- Interactieve Roos — canvas-techniek ongewijzigd (klik=schot, long-press/rechtsklik=verwijderen) -->
+            <!-- Interactieve Roos: tik=schot, marker slepen=verplaatsen, rechtsklik=verwijderen -->
             <div class="w-full max-w-xl space-y-3">
                 <div
                     class="relative w-full aspect-square overflow-hidden"
@@ -134,18 +117,18 @@
                     x-ref="board"
                     wire:ignore
                 >
-                    <canvas x-ref="canvas" class="absolute inset-0 w-full h-full" style="cursor: crosshair; touch-action: none;"
-                    @click="handleCanvasClick($event)"
-                    @contextmenu.prevent="handleCanvasRightClick($event)"
+                    <canvas x-ref="canvas" class="absolute inset-0 w-full h-full" style="cursor: crosshair; touch-action: manipulation;"
                     @pointerdown="handlePointerDown($event)"
+                    @touchstart="handleTouchStart($event)"
                     @pointermove.window="handlePointerMove($event)"
                     @pointerup.window="handlePointerUp($event)"
-                    @pointercancel.window="cancelDrag()"
+                    @pointercancel.window="cancelPointer()"
+                    @contextmenu.prevent="handleCanvasRightClick($event)"
                 ></canvas>
                 </div>
                 <p style="font-size: 11px; color: var(--at-muted); font-family: var(--at-font-mono); letter-spacing: 0.04em;">
                     @if ($canEdit)
-                        KLIK = SCHOT · SLEEP EEN MARKER = VERPLAATSEN · LANG INDRUKKEN OF RECHTSKLIK = VERWIJDEREN
+                        TIK = SCHOT · SLEEP EEN MARKER = VERPLAATSEN · RECHTSKLIK OP EEN MARKER = VERWIJDEREN · OF VIA DE TABEL
                     @else
                         ALLEEN-LEZEN WEERGAVE
                     @endif
@@ -169,8 +152,6 @@
 @pushOnce('scripts')
 <script>
     (() => {
-        console.log('[SessionShotBoard] script bootstrap starting');
-
         document.addEventListener('livewire:init', () => {
             const componentName = 'session-shot-board';
             Livewire.hook('message.sent', (message, component) => {
@@ -193,26 +174,18 @@
         });
 
         const TARGET_RADIUS_RATIO = 0.46;
-        // Onder deze afstand in pixels blijft een aanraking een klik. Daarboven wordt
-        // het slepen. Zonder marge zou elke trilling van een vinger op een telefoon
-        // een schot verplaatsen.
-        const DRAG_THRESHOLD = 6;
+        // Een aanraking die verder dan dit (in pixels) beweegt tussen neerzetten en
+        // loslaten is een veeg of scroll, geen tik, en registreert geen schot.
+        // Begint die beweging op een marker, dan is het een sleep.
+        const TAP_MAX_MOVEMENT = 10;
+        // Een marker is op een telefoon een paar pixels groot en een vinger niet.
+        // Geldt alleen voor slepen; een tik naast een marker plaatst gewoon een schot.
+        const TOUCH_GRAB_RADIUS = 22;
 
         const registerTargetBoard = () => {
-            console.log('[SessionShotBoard] registerTargetBoard executed');
-
             window.targetBoard = ({ recordShot, moveShot, canEdit, rawMarkers, turns, currentTurn, turnLegend, showRings, allTurnsValue }) => ({
                 rawMarkers,
                 renderMarkers: [],
-                // Sleepstatus. dragCandidate is de marker waarop is gedrukt; pas als
-                // de vinger of muis verder komt dan DRAG_THRESHOLD wordt het een
-                // sleep. Daaronder blijft het een klik, zodat lang indrukken om te
-                // verwijderen blijft werken zoals het deed.
-                dragCandidate: null,
-                dragging: null,
-                dragStart: null,
-                // Zie handlePointerUp: de browser stuurt na een sleep alsnog een click.
-                suppressNextClick: false,
                 currentMarkers: [],
                 turns: Array.isArray(turns) ? [...turns] : [],
                 currentTurn: Number(currentTurn ?? 0),
@@ -220,33 +193,19 @@
                 allTurnsValue: allTurnsValue ?? -1,
                 showRings: showRings ?? false,
                 canEdit,
-                longPressTimeout: null,
-                longPressTarget: null,
-                longPressTriggered: false,
-                longPressDelay: 2000,
-                contextMenu: {
-                    open: false,
-                    x: 0,
-                    y: 0,
-                    marker: null,
-                },
+                pointerStart: null,
+                // De marker die nu versleept wordt, met zijn voorlopige plek. Los van
+                // de markers zelf, want die kunnen tijdens het slepen door de server
+                // vervangen worden.
+                drag: null,
                 init() {
-                    console.log('[SessionShotBoard] targetBoard init', {
-                        markersCount: this.renderMarkers?.length ?? 0,
-                        canEdit: this.canEdit,
-                        turns: this.turns,
-                        currentTurn: this.currentTurn,
-                    });
-
                     this.scheduleDraw();
                     this.onMarkersUpdated(this.rawMarkers);
                     this.$watch('rawMarkers', this.onMarkersUpdated.bind(this));
                     this.$watch('turns', (value) => {
-                        console.log('[SessionShotBoard] turns updated', value);
                         this.turns = Array.isArray(value) ? [...value] : [];
                     });
                     this.$watch('turnLegend', (value) => {
-                        console.log('[SessionShotBoard] turnLegend updated', value);
                         this.turnLegend = Array.isArray(value) ? [...value] : [];
                     });
                     this.$watch('showRings', (value) => {
@@ -254,23 +213,12 @@
                         this.scheduleDraw();
                     });
                     this.$watch('currentTurn', (value) => {
-                        const normalizedValue = this.normalizeTurnValue(value);
-                        console.log('[SessionShotBoard] currentTurn updated', {
-                            raw: value,
-                            normalized: normalizedValue,
-                        });
-
-                        this.currentTurn = normalizedValue;
+                        this.currentTurn = this.normalizeTurnValue(value);
                         this.updateCurrentMarkers();
                         this.scheduleDraw();
                     });
                     this.$watch('$wire.currentTurnIndex', (value) => {
                         const normalizedValue = this.normalizeTurnValue(value);
-
-                        console.log('[SessionShotBoard] $wire.currentTurnIndex updated', {
-                            raw: value,
-                            normalized: normalizedValue,
-                        });
 
                         if (this.currentTurn === normalizedValue) {
                             return;
@@ -287,16 +235,6 @@
                     const numericValue = Number(value ?? 0);
 
                     return Number.isNaN(numericValue) ? 0 : numericValue;
-                },
-                mapToBackend(value) {
-                    const offset = value - 0.5;
-                    const scale = 0.5 / TARGET_RADIUS_RATIO;
-                    return Math.min(Math.max(0.5 + offset * scale, 0), 1);
-                },
-                mapToBoard(value) {
-                    const offset = value - 0.5;
-                    const scale = TARGET_RADIUS_RATIO / 0.5;
-                    return 0.5 + offset * scale;
                 },
                 scheduleDraw() {
                     requestAnimationFrame(() => this.drawTarget());
@@ -387,16 +325,26 @@
 
                     this.drawMarkers(ctx, size);
                 },
+                markerPosition(marker) {
+                    if (this.drag?.id === marker.id) {
+                        return { x: this.drag.x, y: this.drag.y };
+                    }
+
+                    return { x: marker.x ?? 0.5, y: marker.y ?? 0.5 };
+                },
+                markerRadius(size) {
+                    return Math.max(4, size * 0.012);
+                },
                 drawMarkers(ctx, size) {
                     if (! Array.isArray(this.currentMarkers) || this.currentMarkers.length === 0) {
                         return;
                     }
 
                     this.currentMarkers.forEach((marker) => {
-                        // Use raw normalized coordinates directly (0-1 range) for canvas positioning
-                        const x = (marker.x ?? 0.5) * size;
-                        const y = (marker.y ?? 0.5) * size;
-                        const radius = Math.max(4, size * 0.012);
+                        const position = this.markerPosition(marker);
+                        const x = position.x * size;
+                        const y = position.y * size;
+                        const radius = this.markerRadius(size);
 
                         ctx.save();
                         ctx.beginPath();
@@ -406,68 +354,67 @@
                         ctx.lineWidth = Math.max(2, size * 0.004);
                         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
                         ctx.stroke();
-                        ctx.shadowColor = (marker.color ?? 'rgba(15,23,42,0.4)').replace('1)', '0.4)');
-                        ctx.shadowBlur = radius;
                         ctx.restore();
                     });
                 },
                 onMarkersUpdated(value) {
-                    console.log('[SessionShotBoard] markers updated', {
-                        count: value?.length ?? 0,
-                        sample: value?.slice?.(0, 3) ?? value,
-                    });
-
                     if (! Array.isArray(value)) {
                         return;
                     }
 
-                    this.renderMarkers = value.map((marker, index) => this.normalizeMarker(marker, index));
+                    this.renderMarkers = value.map((marker) => marker ?? null).filter(Boolean);
                     this.updateCurrentMarkers();
                     this.scheduleDraw();
                 },
                 updateCurrentMarkers() {
-                    const numericTurn = Number(this.currentTurn ?? 0);
-                    const currentTurn = Number.isNaN(numericTurn) ? 0 : numericTurn;
+                    const currentTurn = this.normalizeTurnValue(this.currentTurn);
 
-                    const markersForTurn = this.renderMarkers
-                        .filter(Boolean)
-                        .filter((marker) => {
-                            if (currentTurn === this.allTurnsValue) {
-                                return true;
-                            }
+                    this.currentMarkers = this.renderMarkers.filter((marker) => {
+                        if (currentTurn === this.allTurnsValue) {
+                            return true;
+                        }
 
-                            const markerTurn = Number(marker.turn_index ?? marker.turnIndex ?? marker.turn ?? null);
-                            return ! Number.isNaN(markerTurn) && markerTurn === currentTurn;
-                        });
+                        const markerTurn = Number(marker.turn_index ?? marker.turnIndex ?? marker.turn ?? null);
 
-                    console.log('[SessionShotBoard] updateCurrentMarkers', {
-                        currentTurn,
-                        totalMarkers: this.renderMarkers.length,
-                        markersForTurn: markersForTurn.length,
-                        sample: markersForTurn.slice(0, 3),
+                        return ! Number.isNaN(markerTurn) && markerTurn === currentTurn;
                     });
-
-                    this.currentMarkers = markersForTurn;
                 },
-                pointerPosition(event) {
-                    const rect = this.$refs.board.getBoundingClientRect();
+                /*
+                 * Het dichtstbijzijnde schot onder de aanwijzer, voor verwijderen via
+                 * rechtsklik en voor slepen. De trefzone is de getekende markerstraal plus
+                 * een kleine marge en schaalt mee met het bord; een vinger krijgt minstens
+                 * TOUCH_GRAB_RADIUS. Een tik plaatst altijd een schot en gebruikt dit dus
+                 * niet.
+                 */
+                getMarkerAtPosition(event, minimumRadius = 0) {
+                    const rect = this.$refs.canvas.getBoundingClientRect();
+                    const x = event.clientX - rect.left;
+                    const y = event.clientY - rect.top;
+                    const hitRadius = Math.max(this.markerRadius(rect.width) + 4, minimumRadius);
+                    let nearest = null;
+                    let nearestDistance = Infinity;
 
-                    return {
-                        x: Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1),
-                        y: Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1),
-                        clientX: event.clientX,
-                        clientY: event.clientY,
-                    };
+                    for (const marker of this.currentMarkers) {
+                        const position = this.markerPosition(marker);
+                        const distance = Math.hypot(
+                            x - position.x * rect.width,
+                            y - position.y * rect.height,
+                        );
+
+                        if (distance <= hitRadius && distance < nearestDistance) {
+                            nearest = marker;
+                            nearestDistance = distance;
+                        }
+                    }
+
+                    return nearest;
                 },
-                handlePointerDown(event) {
-                    /*
-                     * Schoon beginnen bij elke aanraking. Eindigt een sleep buiten
-                     * de canvas, dan volgt er geen click en zou de vlag anders
-                     * blijven staan en de eerstvolgende echte klik opeten.
-                     */
-                    this.suppressNextClick = false;
+                handleCanvasRightClick(event) {
+                    this.cancelPointer();
 
-                    if (! this.canEdit || event.button === 2) {
+                    const isMouseRightButton = (event.pointerType ?? 'mouse') === 'mouse' && event.button === 2;
+
+                    if (! this.canEdit || ! isMouseRightButton) {
                         return;
                     }
 
@@ -477,295 +424,132 @@
                         return;
                     }
 
-                    this.dragCandidate = marker;
-                    this.dragStart = this.pointerPosition(event);
+                    this.$dispatch('shot-delete-requested', {
+                        message: `Schot uit ${marker.turn_label || 'deze beurt'} verwijderen?`,
+                    });
+                    this.$wire.set('pendingDeleteShotId', marker.id);
+                    this.$dispatch('open-modal', { id: 'delete-shot-modal' });
+                },
+                /*
+                 * Het bord vult op een telefoon de hele breedte, dus vegen over de roos
+                 * moet blijven scrollen. Alleen een aanraking die op een marker begint
+                 * houdt de pagina stil; anders claimt de browser de beweging en breekt
+                 * een pointercancel de sleep af.
+                 */
+                handleTouchStart(event) {
+                    if (! this.canEdit || event.touches.length !== 1) {
+                        return;
+                    }
+
+                    if (this.getMarkerAtPosition(event.touches[0], TOUCH_GRAB_RADIUS)) {
+                        event.preventDefault();
+                    }
+                },
+                handlePointerDown(event) {
+                    const isMouse = event.pointerType === 'mouse';
+
+                    // Een tweede vinger is knijpen om te zoomen: geen tik en geen sleep.
+                    if (event.isPrimary === false || (isMouse && event.button !== 0)) {
+                        this.cancelPointer();
+
+                        return;
+                    }
+
+                    this.pointerStart = {
+                        id: event.pointerId,
+                        x: event.clientX,
+                        y: event.clientY,
+                        marker: this.canEdit
+                            ? this.getMarkerAtPosition(event, isMouse ? 0 : TOUCH_GRAB_RADIUS)
+                            : null,
+                    };
+                },
+                movedDistance(event) {
+                    return Math.hypot(event.clientX - this.pointerStart.x, event.clientY - this.pointerStart.y);
                 },
                 handlePointerMove(event) {
-                    if (! this.dragCandidate || ! this.dragStart) {
+                    const start = this.pointerStart;
+
+                    if (! start?.marker || start.id !== event.pointerId) {
                         return;
                     }
 
-                    const position = this.pointerPosition(event);
-                    const verplaatsing = Math.hypot(
-                        position.clientX - this.dragStart.clientX,
-                        position.clientY - this.dragStart.clientY,
-                    );
+                    if (! start.origin) {
+                        if (this.movedDistance(event) <= TAP_MAX_MOVEMENT) {
+                            return;
+                        }
 
-                    if (! this.dragging && verplaatsing < DRAG_THRESHOLD) {
-                        return;
+                        start.origin = this.markerPosition(start.marker);
                     }
 
-                    if (! this.dragging) {
-                        // Het is echt een sleep: het lang-indrukken afbreken, anders
-                        // opent de verwijdermodal terwijl de gebruiker aan het slepen is.
-                        this.cancelLongPress();
-                        this.dragging = this.dragCandidate;
-                    }
+                    // De marker volgt de verplaatsing en springt niet onder de vinger,
+                    // zodat je hem ook naast je vingertop precies kunt neerleggen.
+                    const rect = this.$refs.board.getBoundingClientRect();
 
-                    event.preventDefault();
-                    this.dragging.x = position.x;
-                    this.dragging.y = position.y;
+                    this.drag = {
+                        id: start.marker.id,
+                        x: Math.min(Math.max(start.origin.x + (event.clientX - start.x) / rect.width, 0), 1),
+                        y: Math.min(Math.max(start.origin.y + (event.clientY - start.y) / rect.height, 0), 1),
+                    };
                     this.scheduleDraw();
+                },
+                dropMarker() {
+                    const drag = this.drag;
+
+                    // De voorlopige plek blijft staan tot de server heeft geantwoord,
+                    // anders springt de marker even terug.
+                    Promise.resolve(moveShot(drag.id, drag.x, drag.y)).finally(() => {
+                        if (this.drag === drag) {
+                            this.drag = null;
+                            this.scheduleDraw();
+                        }
+                    });
                 },
                 handlePointerUp(event) {
-                    if (! this.dragging) {
-                        this.dragCandidate = null;
-                        this.dragStart = null;
+                    const start = this.pointerStart;
+
+                    if (! start || start.id !== event.pointerId) {
+                        return;
+                    }
+
+                    this.handlePointerMove(event);
+
+                    const isTap = this.movedDistance(event) <= TAP_MAX_MOVEMENT;
+
+                    this.pointerStart = null;
+
+                    if (start.origin) {
+                        this.dropMarker();
 
                         return;
                     }
 
-                    const marker = this.dragging;
-                    const position = this.pointerPosition(event);
-
-                    this.dragging = null;
-                    this.dragCandidate = null;
-                    this.dragStart = null;
-
-                    /*
-                     * pointerdown en pointerup liggen op hetzelfde element, dus de
-                     * browser vuurt hierna nog een click af. Die zou in
-                     * handleCanvasClick het zojuist verplaatste schot vinden en de
-                     * verwijdertimer starten, waarna de modal ongevraagd opengaat.
-                     */
-                    this.suppressNextClick = true;
-
-                    moveShot(marker.id, position.x, position.y);
-                },
-                cancelDrag() {
-                    this.dragging = null;
-                    this.dragCandidate = null;
-                    this.dragStart = null;
-                    this.scheduleDraw();
-                },
-                handleCanvasRightClick(event) {
-                    // Check if right-click is on a marker
-                    const clickedMarker = this.getMarkerAtPosition(event);
-                    
-                    if (clickedMarker) {
-                        // Set confirmation data and open modal
-                        this.$root.deleteConfirmationMessage = `Schot uit ${clickedMarker.turn_label || 'deze beurt'} verwijderen?`;
-                        this.$wire.set('pendingDeleteShotId', clickedMarker.id);
-                        this.$dispatch('open-modal', { id: 'delete-shot-modal' });
-                    }
-                },
-                handleCanvasClick(event) {
-                    if (this.suppressNextClick) {
-                        this.suppressNextClick = false;
-
-                        return;
-                    }
-
-                    // Check if click is on a marker
-                    const clickedMarker = this.getMarkerAtPosition(event);
-                    
-                    if (clickedMarker) {
-                        // Start long press for marker deletion
-                        this.startLongPress(clickedMarker);
-                        return;
-                    }
-                    
-                    // Otherwise, handle as normal shot registration
-                    this.handleClick(event);
-                },
-                getMarkerAtPosition(event) {
-                    if (! Array.isArray(this.currentMarkers) || this.currentMarkers.length === 0) {
-                        return null;
-                    }
-
-                    const canvas = this.$refs.canvas;
-                    const rect = canvas.getBoundingClientRect();
-                    const x = event.clientX - rect.left;
-                    const y = event.clientY - rect.top;
-                    
-                    // Check each marker to see if click is within bounds
-                    for (const marker of this.currentMarkers) {
-                        // Use raw normalized coordinates for marker position
-                        const markerX = (marker.x ?? 0.5) * rect.width;
-                        const markerY = (marker.y ?? 0.5) * rect.height;
-                        const markerRadius = 15; // Click radius for markers
-                        
-                        const distance = Math.sqrt(
-                            Math.pow(x - markerX, 2) + Math.pow(y - markerY, 2)
-                        );
-                        
-                        if (distance <= markerRadius) {
-                            return marker;
-                        }
-                    }
-                    
-                    return null;
-                },
-                handleClick(event) {
-                    console.log('[SessionShotBoard] handleClick', {
-                        canEdit: this.canEdit,
-                        eventType: event.type,
-                    });
-
-                    if (! this.canEdit) {
-                        console.log('[SessionShotBoard] click ignored because canEdit=false');
+                    if (! this.canEdit || ! isTap) {
                         return;
                     }
 
                     const rect = this.$refs.board.getBoundingClientRect();
-                    const x = (event.clientX - rect.left) / rect.width;
-                    const y = (event.clientY - rect.top) / rect.height;
-                    const xNormalized = Math.min(Math.max(x, 0), 1);
-                    const yNormalized = Math.min(Math.max(y, 0), 1);
+                    const x = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
+                    const y = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1);
 
-                    console.log('[SessionShotBoard] normalized coordinates', {
-                        xNormalized,
-                        yNormalized,
-                    });
-
-                    // Send raw normalized coordinates directly to backend
-                    recordShot(xNormalized, yNormalized);
-
-                    console.log('[SessionShotBoard] recordShot dispatched');
+                    recordShot(x, y);
                 },
-                normalizeMarker(marker, index) {
-                    if (! marker) {
-                        return null;
+                cancelPointer() {
+                    // Alleen een lopende sleep terugdraaien; een sleep die al is
+                    // losgelaten wacht nog op de server.
+                    if (this.pointerStart?.origin) {
+                        this.drag = null;
+                        this.scheduleDraw();
                     }
 
-                    const normalizeCoordinate = (value) => {
-                        if (typeof value !== 'number' || Number.isNaN(value)) {
-                            return 0.5;
-                        }
-
-                        return value > 1 ? value / 100 : value;
-                    };
-
-                    // Backend coordinates are already normalized (0-1 range), convert directly to percentages
-                    const boardX = normalizeCoordinate(marker.x ?? marker.left ?? 0.5) * 100;
-                    const boardY = normalizeCoordinate(marker.y ?? marker.top ?? 0.5) * 100;
-
-                    return {
-                        ...marker,
-                        left: boardX,
-                        top: boardY,
-                        idx: `${marker.id}-${index}-${boardX}-${boardY}`,
-                    };
-                },
-                markerStyle(marker) {
-                    const size = 26;
-                    const color = marker.color ?? '#3b82f6';
-
-                    return `left: ${marker.left}%; top: ${marker.top}%; width: ${size}px; height: ${size}px; background-color: ${color}; border-color: ${color};`;
-                },
-                markerClasses(marker) {
-                    return this.currentTurn === this.allTurnsValue ? 'opacity-80' : 'opacity-100';
-                },
-                shouldDisplayMarker(marker) {
-                    if (this.currentTurn === this.allTurnsValue) {
-                        return true;
-                    }
-
-                    const markerTurn = Number(marker.turn_index ?? marker.turnIndex ?? marker.turn ?? null);
-
-                    return ! Number.isNaN(markerTurn) && markerTurn === this.currentTurn;
-                },
-                startLongPress(marker) {
-                    this.queueLongPress(marker);
-                },
-                startKeyLongPress(marker, event) {
-                    if (event?.repeat) {
-                        return;
-                    }
-
-                    this.queueLongPress(marker);
-                },
-                queueLongPress(marker) {
-                    if (! this.canEdit) {
-                        return;
-                    }
-
-                    this.cancelLongPress();
-                    this.closeContextMenu();
-                    this.longPressTarget = marker;
-                    this.longPressTriggered = false;
-                    this.longPressTimeout = setTimeout(() => {
-                        this.longPressTriggered = true;
-                        this.cancelLongPress({ keepTriggered: true });
-                        
-                        // Set confirmation data and open modal
-                        this.$root.deleteConfirmationMessage = `Schot uit ${marker.turn_label || 'deze beurt'} verwijderen?`;
-                        this.$wire.set('pendingDeleteShotId', marker.id);
-                        this.$dispatch('open-modal', { id: 'delete-shot-modal' });
-                    }, this.longPressDelay);
-                },
-                endLongPress(forceCancel = false) {
-                    if (this.longPressTriggered && ! forceCancel) {
-                        this.longPressTriggered = false;
-
-                        return;
-                    }
-
-                    this.cancelLongPress();
-                },
-                cancelLongPress(options = { keepTriggered: false }) {
-                    if (this.longPressTimeout) {
-                        clearTimeout(this.longPressTimeout);
-                    }
-
-                    this.longPressTimeout = null;
-
-                    if (! options.keepTriggered) {
-                        this.longPressTriggered = false;
-                    }
-
-                    this.longPressTarget = null;
-                },
-                openContextMenu(event, marker) {
-                    if (! this.canEdit || ! marker) {
-                        return;
-                    }
-
-                    this.cancelLongPress();
-
-                    const rect = this.$refs.board.getBoundingClientRect();
-                    const padding = 12;
-                    const menuWidth = 200;
-                    const menuHeight = 140;
-
-                    const relativeX = event.clientX - rect.left;
-                    const relativeY = event.clientY - rect.top;
-
-                    this.contextMenu.open = true;
-                    this.contextMenu.marker = marker;
-                    this.contextMenu.x = Math.min(Math.max(relativeX, padding), rect.width - menuWidth);
-                    this.contextMenu.y = Math.min(Math.max(relativeY, padding), rect.height - menuHeight);
-                },
-                closeContextMenu() {
-                    this.contextMenu.open = false;
-                    this.contextMenu.marker = null;
-                },
-                deleteMarker(marker, options = { requireConfirm: true }) {
-                    if (! this.canEdit || ! marker) {
-                        return;
-                    }
-
-                    if (options.requireConfirm !== false) {
-                        // Call Livewire method that shows Filament confirmation
-                        this.$wire.confirmDeleteShot(marker.id);
-                        this.longPressTriggered = false;
-                        this.closeContextMenu();
-                        return;
-                    }
-
-                    // Direct deletion without confirmation
-                    this.$wire.deleteShot(marker.id);
-                    this.longPressTriggered = false;
-                    this.closeContextMenu();
+                    this.pointerStart = null;
                 },
             });
         };
 
         if (window.Alpine) {
-            console.log('[SessionShotBoard] Alpine already present, registering immediately');
             registerTargetBoard();
         } else {
-            console.log('[SessionShotBoard] Alpine not ready, awaiting alpine:init');
             document.addEventListener('alpine:init', registerTargetBoard, { once: true });
         }
     })();
