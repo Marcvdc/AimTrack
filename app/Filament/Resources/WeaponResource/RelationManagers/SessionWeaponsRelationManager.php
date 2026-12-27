@@ -71,7 +71,9 @@ class SessionWeaponsRelationManager extends RelationManager
                             return;
                         }
 
-                        $ammoType = AmmoType::query()->find($state);
+                        $ammoType = AmmoType::query()
+                            ->where('user_id', auth()->id())
+                            ->find($state);
 
                         if ($ammoType) {
                             $set('ammo_type', $ammoType->name);

@@ -122,7 +122,9 @@ class WeaponResource extends Resource implements CopilotResourceContract
                                     return;
                                 }
 
-                                $location = Location::query()->find($state);
+                                $location = Location::query()
+                                    ->where('user_id', auth()->id())
+                                    ->find($state);
 
                                 if ($location) {
                                     $set('storage_location', $location->name);
