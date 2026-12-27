@@ -7,6 +7,7 @@ use App\Filament\Resources\SessionResource\Pages\CreateSession;
 use App\Models\Session;
 use App\Models\User;
 use App\Models\Weapon;
+use Filament\Schemas\Components\Wizard\Step;
 use Livewire\Livewire;
 
 use function Pest\Laravel\assertDatabaseHas;
@@ -29,44 +30,43 @@ function wizardWeaponRow(Weapon $weapon, int $rounds = 60): array
     ];
 }
 
-it('renders the 4-step wizard with all step labels', function (): void {
+it('has exactly the steps Wapen, Sessie and Notities', function (): void {
     $user = User::factory()->create();
 
-    Livewire::actingAs($user)
+    $page = Livewire::actingAs($user)
         ->test(CreateSession::class)
         ->assertOk()
-        ->assertSee('Wapen')
-        ->assertSee('Sessie')
-        ->assertSee('Schoten')
-        ->assertSee('Notities');
+        ->instance();
+
+    $labels = array_map(fn (Step $step): string => (string) $step->getLabel(), $page->getSteps());
+
+    expect($labels)->toBe(['Wapen', 'Sessie', 'Notities']);
 });
 
-it('renders the Schoten step preview with readout, numpad and AI tip', function (): void {
+it('explains the shot board on the Sessie step', function (): void {
     $user = User::factory()->create();
 
     Livewire::actingAs($user)
         ->test(CreateSession::class)
-        ->assertSee('VOORTGANG')
-        ->assertSee('LOPENDE SCORE')
-        ->assertSee('GEM. PER SCHOT')
-        ->assertSee('OPNAME START NA OPSLAAN')
-        ->assertSee('10.9')
-        ->assertSee('OF VUL HANDMATIG IN')
-        ->assertSee('Bevestig')
-        ->assertSee('AI TIJDENS SESSIE')
-        ->assertSee('schotenbord');
+        ->assertSeeInOrder([
+            'Baan/vereniging',
+            'Je schoten leg je vast op het',
+            'schotenbord',
+            'Bijlage toevoegen',
+        ]);
 });
 
-it('renders the Schoten step context rail with SESSIE, WAPEN and OPTIES', function (): void {
+it('shows no mock shot controls in the wizard', function (): void {
     $user = User::factory()->create();
 
     Livewire::actingAs($user)
         ->test(CreateSession::class)
-        ->assertSee('SESSIE')
-        ->assertSee('WAPEN')
-        ->assertSee('OPTIES')
-        ->assertSee('AI-reflectie')
-        ->assertSee('Decimaal-notatie');
+        ->assertDontSee('VOORTGANG')
+        ->assertDontSee('LOPENDE SCORE')
+        ->assertDontSee('VOLGEND SCHOT')
+        ->assertDontSee('OF VUL HANDMATIG IN')
+        ->assertDontSee('AI TIJDENS SESSIE')
+        ->assertDontSeeHtml('at-wizard-numpad');
 });
 
 it('creates a session with weapon row through the wizard', function (): void {

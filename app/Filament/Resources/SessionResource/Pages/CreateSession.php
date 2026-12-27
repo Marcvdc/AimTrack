@@ -21,8 +21,8 @@ class CreateSession extends CreateRecord
     protected static string $resource = SessionResource::class;
 
     /**
-     * Per-gebruiker bordvoorkeuren, getoond als echte toggles in de
-     * "Schoten"-stap. Gespiegeld vanuit User::preferences zodat de blade
+     * Per-gebruiker bordvoorkeuren, getoond als toggles in de stap
+     * "Sessie". Gespiegeld vanuit User::preferences zodat de blade
      * de actuele stand toont en togglePreference() direct persisteert.
      *
      * @var array<string, bool>
@@ -65,8 +65,9 @@ class CreateSession extends CreateRecord
     }
 
     /**
-     * Range Console nieuwe-sessie wizard — 4 stappen conform
-     * new-session-wizard.jsx (decision 5: in-page Filament Wizard).
+     * Range Console nieuwe-sessie wizard in 3 stappen. Het ontwerp
+     * (new-session-wizard.jsx) heeft ook een stap "Schoten"; die is er bewust
+     * niet, want schoten loggen kan pas op het schotenbord na opslaan (#240).
      *
      * @return array<int, Step>
      */
@@ -84,13 +85,10 @@ class CreateSession extends CreateRecord
                 ->icon(Heroicon::OutlinedCalendarDays)
                 ->description('Datum, baan en locatie')
                 ->columns(2)
-                ->schema(SessionResource::sessionDetailFields()),
-
-            Step::make('Schoten')
-                ->icon(Heroicon::OutlinedViewfinderCircle)
-                ->description('Log je schoten na het opslaan')
                 ->schema([
-                    ViewComponent::make('filament.resources.sessions.wizard-shots-step'),
+                    ...SessionResource::sessionDetailFields(),
+                    ViewComponent::make('filament.resources.sessions.wizard-board-note')
+                        ->columnSpanFull(),
                 ]),
 
             Step::make('Notities')

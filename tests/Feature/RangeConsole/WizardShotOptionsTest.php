@@ -6,7 +6,7 @@ use App\Filament\Resources\SessionResource\Pages\CreateSession;
 use App\Models\User;
 use Livewire\Livewire;
 
-it('initialises the Schoten-step options from the user preferences', function (): void {
+it('initialises the shot board options from the user preferences', function (): void {
     $user = User::factory()->create();
     $user->setPreference('board_show_rings', true);
 
@@ -50,14 +50,18 @@ it('ignores unknown preference keys when toggling', function (): void {
     expect($user->fresh()->preference('totally_unknown'))->toBeNull();
 });
 
-it('renders the Schoten-step options as interactive toggles', function (): void {
+it('renders the shot board options as interactive toggles on the Sessie step', function (): void {
     $user = User::factory()->create();
 
     Livewire::actingAs($user)
         ->test(CreateSession::class)
-        ->assertSee('AI-reflectie')
-        ->assertSee('Decimaal-notatie')
-        ->assertSee('Toon ringen-view')
+        ->assertSeeInOrder([
+            'Baan/vereniging',
+            'AI-reflectie',
+            'Decimaal-notatie',
+            'Toon ringen-view',
+            'Bijlage toevoegen',
+        ])
         ->assertSeeHtml("togglePreference('board_show_rings')")
         ->assertSeeHtml("togglePreference('decimal_notation')")
         ->assertSeeHtml("togglePreference('auto_ai_reflection')");
