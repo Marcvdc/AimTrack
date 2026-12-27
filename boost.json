@@ -2,12 +2,10 @@
     "agents": [
         "claude_code",
         "codex",
-        "copilot",
-        "windsurf"
+        "copilot"
     ],
     "editors": [
-        "claude_code",
-        "windsurf"
+        "claude_code"
     ],
     "guidelines": [
         "filament/filament"
