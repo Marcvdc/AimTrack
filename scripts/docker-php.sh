@@ -14,6 +14,9 @@ set -euo pipefail
 #   scripts/docker-php.sh vendor/bin/pint --test
 #
 # Werkt ook vanuit een schone worktree: ontbreekt vendor/, dan draait eerst composer install.
+# Ontbreekt .env, dan staat er tijdens het commando een kopie van .env.example, net als in de
+# CI. Die gaat daarna weer weg: met een .env zonder eigen COMPOSE_PROJECT_NAME zou compose in
+# deze werkmap de stack aimtrack_dev gebruiken.
 #
 # Omgevingsvariabelen:
 #   AIMTRACK_PHP_IMAGE  image om in te draaien (standaard aimtrack-php-dev). Bestaat hij
@@ -53,6 +56,11 @@ in_container() {
     --workdir /var/www/html \
     "$IMAGE" "$@"
 }
+
+if [[ ! -e .env ]]; then
+  trap 'rm -f "$REPO_ROOT/.env"' EXIT
+  cp .env.example .env
+fi
 
 if [[ ! -e vendor ]]; then
   echo "Geen vendor/, composer install draaien" >&2
