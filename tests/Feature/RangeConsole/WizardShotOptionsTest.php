@@ -60,7 +60,7 @@ it('renders the shot board options as interactive toggles on the Sessie step', f
             'AI-reflectie',
             'Decimaal-notatie',
             'Toon ringen-view',
-            'Bijlage toevoegen',
+            'Notities (ruw)',
         ])
         ->assertSeeHtml("togglePreference('board_show_rings')")
         ->assertSeeHtml("togglePreference('decimal_notation')")

@@ -52,7 +52,7 @@ it('explains the shot board on the Sessie step', function (): void {
             'Baan/vereniging',
             'Je schoten leg je vast op het',
             'schotenbord',
-            'Bijlage toevoegen',
+            'Notities (ruw)',
         ]);
 });
 
