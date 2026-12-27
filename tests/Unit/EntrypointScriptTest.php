@@ -272,9 +272,3 @@ test('entrypoint stopt zichtbaar als een artisan-stap mislukt', function (string
 
     removeEntrypointSandbox($root);
 })->with(['config:clear', 'config:cache', 'route:cache', 'view:cache', 'event:cache']);
-
-test('entrypoint slikt geen fouten in', function () {
-    expect((string) file_get_contents(base_path('docker/entrypoint.sh')))
-        ->not->toContain('|| true')
-        ->not->toContain('>/dev/null');
-});

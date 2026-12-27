@@ -10,11 +10,11 @@ use Symfony\Component\Yaml\Yaml;
  */
 it('publiceert de Filament-bestanden in de productiestage, vóór de kopie naar /opt/aimtrack', function (): void {
     $productie = explode('FROM base AS production', (string) file_get_contents(base_path('Dockerfile')))[1];
-    $kopie = strpos($productie, 'cp -a /var/www/html /opt/aimtrack');
 
-    expect($kopie)->toBeInt()
-        ->and(strpos($productie, 'php artisan filament:assets'))->toBeInt()->toBeLessThan($kopie)
-        ->and(strpos($productie, 'php artisan storage:link'))->toBeInt()->toBeLessThan($kopie);
+    // Aan het begin van de regel, zodat een uitgecommentarieerde stap niet meetelt.
+    expect($productie)->toMatch(
+        '/^RUN php artisan filament:assets \\\\\n\s+&& php artisan storage:link\b.*^RUN cp -a \/var\/www\/html \/opt\/aimtrack$/ms'
+    );
 });
 
 it('neemt geen lokaal gepubliceerde bestanden mee in de build', function (string $pad): void {
