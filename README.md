@@ -41,7 +41,7 @@ AimTrack is een moderne, self-hosted schietlog voor sportschutters. Registreer s
 - Prompts bevatten NL-disclaimers; AI-output is adviserend en vervangt geen veiligheidsregels of instructeurs.
 
 ## Export
-Gebruik de Filament **Export**-pagina om CSV of PDF te downloaden. Periode is verplicht; wapenselectie optioneel. Download bevat een disclaimer dat de gebruiker zelf verantwoordelijk blijft voor de actuele eisen.
+Gebruik de pagina **Eigen trainingsoverzicht** (menugroep BEHEER) om CSV of PDF te downloaden. Periode is verplicht; wapenselectie optioneel. Download bevat een disclaimer dat de gebruiker zelf verantwoordelijk blijft voor de actuele eisen.
 
 ## Documentatie
 - Techniek: `docs/architecture.md`, `docs/ai.md`, `docs/export.md`, `docs/infra.md`, `docs/operations.md`, `docs/security.md`, `docs/CI-CD-PLAN.md`, `docs/local-dev-wsl.md`

@@ -153,7 +153,7 @@ Alles tussen het moment van de dump en het herstel is weg. Bij een dagelijkse du
 
 ## Backups & herstel
 - Zie `docs/BACKUPS.md`: de nachtelijke dump van de `backup`-dienst, controleren en terugzetten.
-- De offsite-kopie van de VM en de hersteltest daarvan staan in het runbook `docs/runbooks/aimtrack.md` in `Marcvdc/homelab`.
+- De backup van de hele VM staat in `docs/runbooks/backups.md` in `Marcvdc/homelab`. Een offsite-kopie is er nog niet (#142).
 
 ## Monitoring & logging
 - Logs gaan naar het daily-bestand en stdout/stderr (`LOG_STACK`). Configureer alerts op 5xx rate, queue-failures en AI-error spikes.

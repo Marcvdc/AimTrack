@@ -153,8 +153,10 @@ test('recentSessions falls back to location, then a dash, for the range label', 
     expect(app(LandingPageData::class)->recentSessions()[0]['range'])->toBe('Amsterdam');
 });
 
-test('club defaults to SSV Scherpschutters and honours config', function (): void {
-    expect(app(LandingPageData::class)->club())->toBe('SSV Scherpschutters');
+test('club defaults to empty and honours config', function (): void {
+    // Een verse installatie heeft geen club die AimTrack gebruikt; dan noemt de
+    // trust-strip er ook geen (#131).
+    expect(app(LandingPageData::class)->club())->toBe('');
 
     config()->set('landing.club', 'PSV De Roos');
     expect(app(LandingPageData::class)->club())->toBe('PSV De Roos');
@@ -165,4 +167,14 @@ test('partnerClubs filters empties and honours config', function (): void {
 
     config()->set('landing.partner_clubs', ['SV Een', '', 'SV Twee', null]);
     expect(app(LandingPageData::class)->partnerClubs())->toBe(['SV Een', 'SV Twee']);
+});
+
+test('trustClubs zet de eigen club voorop en blijft leeg zonder instelling', function (): void {
+    expect(app(LandingPageData::class)->trustClubs())->toBe([]);
+
+    config()->set('landing.partner_clubs', ['SV Een', '', null]);
+    expect(app(LandingPageData::class)->trustClubs())->toBe(['SV Een']);
+
+    config()->set('landing.club', 'PSV De Roos');
+    expect(app(LandingPageData::class)->trustClubs())->toBe(['PSV De Roos', 'SV Een']);
 });

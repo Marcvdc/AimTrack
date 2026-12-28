@@ -27,7 +27,7 @@ Staging en productie draaien dagelijkse PostgreSQL-back-ups via een dedicated `b
 | `CONTROLE_SCHEDULE` | Cron-expressie van de wekelijkse controle, in UTC | `0 1 * * 0` |
 | `CONTROLE_HARTSLAG_URL` | Pulse-URL, aangeroepen na een geslaagde controle | leeg |
 
-Env placeholders zijn toegevoegd aan `.env.example`; pas ze aan in `.env` voor staging/prod.
+Deze variabelen staan niet in `.env.example`. Wil je van de standaard afwijken, zet ze dan zelf in `.env` voor staging of productie.
 
 ## Operaties
 1. **Handmatig draaien:**
@@ -43,4 +43,4 @@ Env placeholders zijn toegevoegd aan `.env.example`; pas ze aan in `.env` voor s
 ## Monitoring & Alerts
 - Een mislukte of uitgebleven run valt op doordat de hartslag uitblijft; zie `docs/BACKUPS.md`, *Melding als er iets misgaat*. Zonder ingestelde URL controleer je zelf of `cron.log` dagelijks een "Done"-regel bevat.
 - Voeg infra-monitoring toe voor volumegebruik en cron failures (bijv. tail `cron.log` of health endpoint).
-- De dumps blijven op het backups-volume en worden door de dienst zelf niet offsite gezet. In productie valt de VM, met dat volume, onder de versleutelde offsite-backup van de homelab; zie `docs/BACKUPS.md`.
+- De dumps blijven op het backups-volume en worden door de dienst zelf niet offsite gezet. In productie zit dat volume wel in de backup van de hele VM, maar die staat in hetzelfde huis. Een offsite-kopie is er nog niet; zie `docs/BACKUPS.md` (#142).
