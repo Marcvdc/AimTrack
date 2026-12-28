@@ -18,6 +18,8 @@ test('backup scripts gebruiken bash en geen sh shebang', function (string $scrip
 })->with([
     'docker/backup/entrypoint.sh',
     'docker/backup/run-backup.sh',
+    'docker/backup/controleer-dump.sh',
+    'docker/backup/hartslag.sh',
 ]);
 
 test('backup scripts zijn syntactisch geldig onder bash', function (string $script) {
@@ -29,6 +31,8 @@ test('backup scripts zijn syntactisch geldig onder bash', function (string $scri
 })->with([
     'docker/backup/entrypoint.sh',
     'docker/backup/run-backup.sh',
+    'docker/backup/controleer-dump.sh',
+    'docker/backup/hartslag.sh',
 ]);
 
 test('entrypoint gebruikt Debian cron en geen Alpine crond', function () {
@@ -61,7 +65,41 @@ test('entrypoint snapshot de backup- en db-variabelen naar het cron-bestand', fu
     'DB_DATABASE',
     'DB_USERNAME',
     'DB_PASSWORD',
+    'BACKUP_HARTSLAG_URL',
+    'CONTROLE_HARTSLAG_URL',
+    'CONTROLE_DB_HOST',
 ]);
+
+/**
+ * De container draait in UTC. De dump van 00:00 UTC valt om 01:00 of 02:00 Nederlandse tijd,
+ * dus het hele jaar voor de backup van de VM om 03:00, die hem dan meeneemt (#142).
+ */
+test('de dump draait standaard om 00:00 UTC', function (string $bestand) {
+    expect(file_get_contents(base_path($bestand)))
+        ->toContain('BACKUP_SCHEDULE:-0 0 * * *')
+        ->not->toContain('0 3 * * *');
+})->with([
+    'docker/backup/entrypoint.sh',
+    'docker/compose.prod.yml',
+    'docker/compose.staging.yml',
+]);
+
+test('de controle-database staat los van de app en bewaart niets op schijf', function () {
+    $compose = Symfony\Component\Yaml\Yaml::parseFile(base_path('docker/compose.prod.yml'));
+    $controle = $compose['services']['dumpcontrole-db'];
+
+    expect($controle['networks'])->toBe(['dumpcontrole'])
+        ->and($compose['networks']['dumpcontrole']['internal'])->toBeTrue()
+        ->and(array_intersect(['ports', 'volumes', 'env_file'], array_keys($controle)))->toBe([])
+        ->and($controle['tmpfs'][0])->toStartWith('/var/lib/postgresql/data')
+        ->and($controle['image'])->toBe($compose['services']['db']['image'])
+        ->and($compose['services']['backup']['environment']['CONTROLE_DB_HOST'])->toBe('dumpcontrole-db')
+        ->and($compose['services']['backup']['networks'])->toBe(['default', 'dumpcontrole']);
+
+    foreach (['app', 'queue', 'web', 'db'] as $dienst) {
+        expect($compose['services'][$dienst])->not->toHaveKey('networks');
+    }
+});
 
 test('runner draait standaard de productie-dump via direct mode', function () {
     $runner = file_get_contents(base_path('docker/backup/run-backup.sh'));

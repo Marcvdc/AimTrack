@@ -11,4 +11,9 @@ if [ ! -f "${SCRIPT_PATH}" ]; then
   exit 1
 fi
 
-exec env BACKUP_MODE="${BACKUP_MODE:-direct}" "${SCRIPT_PATH}"
+env BACKUP_MODE="${BACKUP_MODE:-direct}" bash "${SCRIPT_PATH}"
+
+# Pas hier, dus alleen na een geslaagde dump (set -e). Een dry-run is geen backup.
+if [ "${BACKUP_DRY_RUN:-0}" != "1" ]; then
+  bash "${HARTSLAG_SCRIPT:-/var/www/html/docker/backup/hartslag.sh}" BACKUP_HARTSLAG_URL
+fi
