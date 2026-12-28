@@ -21,7 +21,7 @@ Staging en productie draaien dagelijkse PostgreSQL-back-ups via een dedicated `b
 | `BACKUP_LOG` | Logbestand met joboutput | `/backups/cron.log` |
 | `BACKUP_DRY_RUN` | Zet op `1` voor tests (geen pg_dump) | `0` |
 
-Env placeholders zijn toegevoegd aan `.env.example`; pas ze aan in `.env` voor staging/prod.
+Deze variabelen staan niet in `.env.example`. Wil je van de standaard afwijken, zet ze dan zelf in `.env` voor staging of productie.
 
 ## Operaties
 1. **Handmatig draaien:**
@@ -37,4 +37,4 @@ Env placeholders zijn toegevoegd aan `.env.example`; pas ze aan in `.env` voor s
 ## Monitoring & Alerts
 - Controleer dat `cron.log` dagelijks een "Done"-regel bevat.
 - Voeg infra-monitoring toe voor volumegebruik en cron failures (bijv. tail `cron.log` of health endpoint).
-- De dumps blijven op het backups-volume en worden door de dienst zelf niet offsite gezet. In productie valt de VM, met dat volume, onder de versleutelde offsite-backup van de homelab; zie `docs/BACKUPS.md`.
+- De dumps blijven op het backups-volume en worden door de dienst zelf niet offsite gezet. In productie zit dat volume wel in de backup van de hele VM, maar die staat in hetzelfde huis. Een offsite-kopie is er nog niet; zie `docs/BACKUPS.md` (#142).
