@@ -29,7 +29,7 @@ Korte gids om AimTrack lokaal te starten en de eerste sessie te registreren.
 - Open de sessiedetail en klik **Genereer AI-reflectie**. De queue-job wordt gestart; status is zichtbaar in de tabel/detail.
 
 ## Export maken
-- Ga naar **Export** in het menu, kies periode en (optioneel) wapens, selecteer CSV of PDF en klik **Download**. Lees de disclaimer in de download.
+- Ga in het menu naar **Eigen trainingsoverzicht** (onder BEHEER), kies periode en (optioneel) wapens, selecteer CSV of PDF en klik **Download**. Lees de disclaimer in de download.
 
 ## Problemen oplossen
 - Controleer `docker compose logs app` bij errors.
