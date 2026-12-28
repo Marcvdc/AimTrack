@@ -20,9 +20,12 @@ Hoe je vragen stelt aan de AI-coach en wat je kunt verwachten.
 - Bij mislukking verschijnt een foutmelding; probeer het opnieuw of verkort de vraag/periode.
 
 ## Privacy & veiligheid
-- Binnen AimTrack blijft je data bij je eigen account; queries filteren op `user_id`.
-- De AI-coach stuurt wel gegevens naar buiten, zowel bij een reflectie of wapeninzicht
-  als in de chat: je vraag gaat naar Anthropic (standaard `api.anthropic.com`). De chat
+- De AI-coach gebruikt alleen je eigen sessies en wapens, niet die van anderen. Coaches en
+  beheerders van je vereniging kunnen je sessies wel inzien; zie
+  [Wie er binnen AimTrack meekijkt](README.md#wie-er-binnen-aimtrack-meekijkt).
+- De AI-coach stuurt gegevens naar buiten, naar Anthropic (standaard
+  `api.anthropic.com`): in de chat je vraag, bij een reflectie of wapeninzicht een
+  opdracht die AimTrack zelf opstelt. De chat
   haalt zelf op wat hij nodig heeft, dus wat er meegaat hangt af van je vraag. Het kan
   gaan om:
   - **Sessies**: datum, baan en locatie, je ruwe sessienotities, je handmatige
@@ -40,6 +43,7 @@ Hoe je vragen stelt aan de AI-coach en wat je kunt verwachten.
 - Dat loopt op jouw Claude-key of op de gedeelde key van je vereniging; onder dat
   account wordt de vraag verwerkt.
 - Zonder API-key doet AimTrack geen enkele AI-call. Een beheerder zet de AI-functie uit
-  met `FEATURE_AIMTRACK_AI=false`; wie de AI al gebruikte houdt hem tot de beheerder
-  `php artisan pennant:purge aimtrack-ai` draait.
+  met `FEATURE_AIMTRACK_AI=false` en draait daarna `php artisan pennant:purge aimtrack-ai`;
+  zonder dat commando blijft de AI aan voor iedereen die al eens heeft ingelogd toen hij
+  aan stond.
 - Deel geen gevoelige of illegale vragen; de AI volgt guardrails maar gebruiker blijft verantwoordelijk.

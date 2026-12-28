@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Enums\VerenigingRol;
 use App\Exceptions\Ai\AiKeyMissingException;
+use App\Filament\Pages\CoachPage;
+use App\Filament\Resources\CoachSessies\CoachSessieResource;
+use App\Models\Session;
 use App\Models\User;
+use App\Models\Vereniging;
 use App\Models\Weapon;
 use App\Services\Ai\ShooterCoach;
 use App\Support\Ai\AiPrivacyNotice;
@@ -32,7 +37,7 @@ test('de privacytekst noemt de ontvanger, de uitschakelroute en de gedeelde veld
         ->toContain('eerdere AI-uitkomsten')
         ->and(AiPrivacyNotice::intro())->toContain('api.anthropic.com')
         ->and(AiPrivacyNotice::intro())->toContain(AiPrivacyNotice::FEATURE_FLAG)
-        ->and(AiPrivacyNotice::landingCheckItem())->toContain('api.anthropic.com')
+        ->and(AiPrivacyNotice::landingCheckItem())->toContain('Anthropic')
         ->and(AiPrivacyNotice::landingCheckItem())->toContain(AiPrivacyNotice::FEATURE_FLAG);
 });
 
@@ -47,11 +52,29 @@ test('de ontvanger volgt de geconfigureerde endpoints', function (): void {
         ->and(AiPrivacyNotice::panel())->toContain('gateway.example.test');
 });
 
+test('de openbare landingspagina toont de host van een interne proxy niet', function (): void {
+    config([
+        'ai.base_url' => 'https://proxy.intern.test',
+        'ai.providers.anthropic.url' => 'https://gateway.intern.test/v1',
+    ]);
+
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('naar Anthropic')
+        ->assertDontSee('intern.test');
+});
+
+test('de uitleg noemt een vraag alleen bij de chat', function (): void {
+    expect(AiPrivacyNotice::panel())
+        ->toContain('in de chat je vraag, bij een reflectie of wapeninzicht een opdracht die AimTrack zelf opstelt');
+});
+
 test('geen enkele privacytekst belooft nog dat data de server niet verlaat', function (): void {
     $teksten = [
         AiPrivacyNotice::intro(),
         AiPrivacyNotice::panel(),
         AiPrivacyNotice::landingCheckItem(),
+        AiPrivacyNotice::landingCard(),
     ];
 
     foreach ($teksten as $tekst) {
@@ -132,7 +155,11 @@ test('de gebruikersdocumentatie vertelt hetzelfde verhaal als de app', function 
         ->not->toContain('alleen de AI-coach');
 });
 
-test('uitzetten met de omgevingsvlag geldt pas na een purge voor wie de AI al gebruikte', function (): void {
+/**
+ * Het menu vraagt de vlag bij elke pagina op ({@see CoachPage::shouldRegisterNavigation()}),
+ * en Pennant bewaart hem dan. Eén keer /admin openen is dus genoeg om hem vast te leggen.
+ */
+test('uitzetten geldt pas na een purge voor wie al eens heeft ingelogd, ook zonder de AI te gebruiken', function (): void {
     $zetVlag = function (string $waarde): void {
         putenv(AiPrivacyNotice::FEATURE_FLAG.'='.$waarde);
         $_ENV[AiPrivacyNotice::FEATURE_FLAG] = $waarde;
@@ -145,7 +172,7 @@ test('uitzetten met de omgevingsvlag geldt pas na een purge voor wie de AI al ge
 
     try {
         $zetVlag('true');
-        expect(Feature::for($eerder)->active('aimtrack-ai'))->toBeTrue();
+        $this->actingAs($eerder)->get('/admin')->assertOk();
 
         $zetVlag('false');
         expect(Feature::for($eerder)->active('aimtrack-ai'))->toBeTrue()
@@ -160,7 +187,18 @@ test('uitzetten met de omgevingsvlag geldt pas na een purge voor wie de AI al ge
         unset($_ENV[AiPrivacyNotice::FEATURE_FLAG], $_SERVER[AiPrivacyNotice::FEATURE_FLAG]);
     }
 
-    expect(AiPrivacyNotice::panel())->toContain(AiPrivacyNotice::PURGE_COMMAND);
+    $teksten = [
+        AiPrivacyNotice::panel(),
+        file_get_contents(base_path('docs/user/README.md')),
+        file_get_contents(base_path('docs/user/ai-coach.md')),
+        file_get_contents(base_path('docs/ai.md')),
+    ];
+
+    foreach ($teksten as $tekst) {
+        expect(preg_replace('/\s+/', ' ', $tekst))
+            ->toContain(AiPrivacyNotice::PURGE_COMMAND)
+            ->not->toContain('wie de AI al gebruikte');
+    }
 });
 
 /**
@@ -211,13 +249,13 @@ test('de gebruikersdocumentatie noemt de externe bronnen die de browser laadt', 
         ->unique()
         ->values();
 
-    expect($hosts->all())->toContain('fonts.googleapis.com', 'ui-avatars.com');
-
-    foreach ($hosts as $host) {
-        expect($docs)->toContain($host);
-    }
+    // Precies deze ene: sinds #128 komen de lettertypes van de eigen server.
+    expect($hosts->all())->toBe(['ui-avatars.com'])
+        ->and($docs)->toContain('ui-avatars.com');
 
     expect($docs)
+        ->not->toContain('Google Fonts')
+        ->not->toContain('Bunny Fonts')
         ->not->toContain('Van zichzelf stuurt AimTrack alleen')
         ->not->toContain('gaat er alleen iets naar buiten als');
 });
@@ -240,4 +278,36 @@ test('elke omgevingsvariabele die de gebruikersdocs noemen bestaat ook in de rep
     foreach ($variabelen as $variabele) {
         expect($bronnen)->toContain($variabele);
     }
+});
+
+/**
+ * De docs beloofden dat je data binnen je eigen account blijft. Coaches en beheerders
+ * van je vereniging lezen je sessies mee, dus de docs moeten dat zeggen.
+ */
+test('de docs zeggen dat een coach van je vereniging je sessies kan inzien', function (): void {
+    $vereniging = Vereniging::factory()->create();
+    [$lid, $coach] = User::factory()->count(2)->create()->all();
+    $vereniging->members()->attach($lid, ['role' => VerenigingRol::Member->value]);
+    $vereniging->members()->attach($coach, ['role' => VerenigingRol::Coach->value]);
+    $coach->switchVereniging($vereniging);
+
+    $session = Session::factory()->for($lid)->create();
+
+    $this->actingAs($coach);
+
+    // In de lijst zodra je lid bent, openen pas als het je actieve vereniging is.
+    expect(CoachSessieResource::getEloquentQuery()->pluck('id')->all())->toBe([$session->id])
+        ->and($coach->can('view', $session->fresh()))->toBeFalse();
+
+    $lid->switchVereniging($vereniging);
+
+    expect($coach->can('view', $session->fresh()))->toBeTrue()
+        ->and($coach->can('update', $session->fresh()))->toBeFalse();
+
+    $readme = preg_replace('/\s+/', ' ', file_get_contents(base_path('docs/user/README.md')));
+    $aiCoach = preg_replace('/\s+/', ' ', file_get_contents(base_path('docs/user/ai-coach.md')));
+
+    expect($readme)->toContain('de coaches en beheerders daarvan je sessies in een lijst')
+        ->and($aiCoach)->toContain('beheerders van je vereniging kunnen je sessies wel inzien')
+        ->and($aiCoach)->not->toContain('blijft je data bij je eigen account');
 });

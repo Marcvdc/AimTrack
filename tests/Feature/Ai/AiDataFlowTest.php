@@ -24,6 +24,7 @@ use App\Support\Ai\AiPrivacyNotice;
 use EslamRedaDiv\FilamentCopilot\Agent\ContextBuilder;
 use EslamRedaDiv\FilamentCopilot\Models\CopilotAgentMemory;
 use EslamRedaDiv\FilamentCopilot\Tools\BaseTool;
+use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -271,11 +272,17 @@ test('elk AI-pad stuurt precies de velden die AiPrivacyNotice voor dat pad opgee
 })->with('ai-paden');
 
 test('elke tool die de chat kan aanroepen staat in AiPrivacyNotice', function (): void {
-    $registered = collect([
-        CoachPage::copilotTools(),
-        SessionResource::copilotTools(),
-        WeaponResource::copilotTools(),
-    ])
+    // Uit het panel zelf, zodat een nieuwe resource, pagina of widget met
+    // copilotTools() hier vanzelf meetelt.
+    $panel = Filament::getPanel('admin');
+    $bronnen = collect([...$panel->getResources(), ...$panel->getPages(), ...$panel->getWidgets()])
+        ->filter(fn (mixed $class): bool => is_string($class) && method_exists($class, 'copilotTools'))
+        ->values();
+
+    expect($bronnen->all())->toContain(CoachPage::class, SessionResource::class, WeaponResource::class);
+
+    $registered = $bronnen
+        ->map(fn (string $class): array => $class::copilotTools())
         ->flatten()
         ->map(fn (object $tool): string => $tool::class)
         ->merge(config('filament-copilot.global_tools'))

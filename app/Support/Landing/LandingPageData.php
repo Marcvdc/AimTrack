@@ -117,4 +117,18 @@ class LandingPageData
     {
         return array_values(array_filter((array) config('landing.partner_clubs', [])));
     }
+
+    /**
+     * De clubs voor de trust-strip: de eigen club eerst, dan de partnerclubs.
+     * Leeg zolang er niets is ingesteld; de strip blijft dan weg (#131).
+     *
+     * @return list<string>
+     */
+    public function trustClubs(): array
+    {
+        return array_values(array_filter(
+            [$this->club(), ...$this->partnerClubs()],
+            fn (mixed $name): bool => filled($name),
+        ));
+    }
 }

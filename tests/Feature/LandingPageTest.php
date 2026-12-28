@@ -160,7 +160,7 @@ test('landing page does not claim that data stays on the server', function (): v
 test('landing page names Anthropic as the destination of AI data', function (): void {
     $this->get('/')
         ->assertOk()
-        ->assertSee('api.anthropic.com', escape: false)
+        ->assertSee('gaan je vraag en je sessie- en wapengegevens naar Anthropic', escape: false)
         ->assertSee('zonder Claude-key geen enkele AI-call', escape: false)
         ->assertSee('als je ze zelf inricht', escape: false)
         ->assertDontSee('synchroniseert nergens heen');

@@ -168,3 +168,13 @@ test('partnerClubs filters empties and honours config', function (): void {
     config()->set('landing.partner_clubs', ['SV Een', '', 'SV Twee', null]);
     expect(app(LandingPageData::class)->partnerClubs())->toBe(['SV Een', 'SV Twee']);
 });
+
+test('trustClubs zet de eigen club voorop en blijft leeg zonder instelling', function (): void {
+    expect(app(LandingPageData::class)->trustClubs())->toBe([]);
+
+    config()->set('landing.partner_clubs', ['SV Een', '', null]);
+    expect(app(LandingPageData::class)->trustClubs())->toBe(['SV Een']);
+
+    config()->set('landing.club', 'PSV De Roos');
+    expect(app(LandingPageData::class)->trustClubs())->toBe(['PSV De Roos', 'SV Een']);
+});

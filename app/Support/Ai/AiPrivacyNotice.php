@@ -31,8 +31,10 @@ class AiPrivacyNotice
     public const FEATURE_FLAG = 'FEATURE_AIMTRACK_AI';
 
     /**
-     * Het commando dat de per gebruiker opgeslagen vlag wist, zodat uitzetten
-     * ook geldt voor wie de AI al eerder gebruikte.
+     * Het commando dat de per gebruiker opgeslagen vlag wist. Pennant legt de
+     * vlag vast zodra die voor een gebruiker wordt opgevraagd, en het menu doet
+     * dat bij elke pagina. Uitzetten geldt voor wie al eens heeft ingelogd dus
+     * pas na dit commando, ook als diegene de AI nooit heeft gebruikt.
      */
     public const PURGE_COMMAND = 'php artisan pennant:purge aimtrack-ai';
 
@@ -257,7 +259,8 @@ class AiPrivacyNotice
 
     /**
      * De partij die de AI-antwoorden genereert, met de hosts waar AimTrack
-     * volgens de configuratie naartoe verbindt.
+     * volgens de configuratie naartoe verbindt. Alleen voor ingelogde gebruikers:
+     * achter een proxy staat hier een interne hostnaam.
      */
     public static function provider(): string
     {
@@ -278,7 +281,7 @@ class AiPrivacyNotice
      */
     public static function intro(): string
     {
-        return 'De app en je database draaien op je eigen server. Voor een antwoord gaan je vraag, het gesprek tot nu toe en de sessie- en wapengegevens die de coach erbij haalt naar '.self::provider().'. Zonder API-key doet AimTrack geen enkele AI-call, en een beheerder zet de AI-functie uit met '.self::FEATURE_FLAG.'=false.';
+        return 'De app en je database draaien op je eigen server. Voor een antwoord gaan je vraag, het gesprek tot nu toe en de sessie- en wapengegevens die de coach erbij haalt naar '.self::provider().'. Zonder API-key doet AimTrack geen enkele AI-call, en een beheerder kan de AI-functie uitzetten met '.self::FEATURE_FLAG.'; hoe dat werkt staat onder Privacy.';
     }
 
     /**
@@ -286,15 +289,24 @@ class AiPrivacyNotice
      */
     public static function panel(): string
     {
-        return 'De app en de database draaien op je eigen server. Voor elk AI-antwoord, in de chat en bij een reflectie of wapeninzicht, gaat je vraag naar '.self::provider().', samen met '.self::sharedDataSentence().' Dat loopt op jouw eigen Claude-key of op de gedeelde key van je vereniging, dus onder dat account wordt het verwerkt. Zonder key doet AimTrack geen enkele AI-call. Een beheerder zet de AI-functie uit met '.self::FEATURE_FLAG.'=false; voor wie de AI al gebruikte geldt dat pas na '.self::PURGE_COMMAND.'.';
+        return 'De app en de database draaien op je eigen server. Voor elk AI-antwoord gaan er gegevens naar '.self::provider().': in de chat je vraag, bij een reflectie of wapeninzicht een opdracht die AimTrack zelf opstelt. Daarbij gaat mee '.self::sharedDataSentence().' Dat loopt op jouw eigen Claude-key of op de gedeelde key van je vereniging, dus onder dat account wordt het verwerkt. Zonder key doet AimTrack geen enkele AI-call. Een beheerder zet de AI-functie uit met '.self::FEATURE_FLAG.'=false en draait daarna '.self::PURGE_COMMAND.'; zonder dat commando blijft de AI aan voor iedereen die al eens heeft ingelogd toen hij aan stond.';
     }
 
     /**
-     * Checklist-regel in het AI-blok op de landingspagina.
+     * Checklist-regel in het AI-blok op de landingspagina. Die is openbaar, dus
+     * hier staat de partij en niet de geconfigureerde host.
      */
     public static function landingCheckItem(): string
     {
-        return 'AI is optioneel en uit te zetten met '.self::FEATURE_FLAG.': zonder Claude-key geen enkele AI-call, met key gaan je vraag en je sessie- en wapengegevens naar '.self::provider();
+        return 'AI is optioneel en uit te zetten met '.self::FEATURE_FLAG.': zonder Claude-key geen enkele AI-call, met key gaan je vraag en je sessie- en wapengegevens naar Anthropic';
+    }
+
+    /**
+     * Tekst van de privacykaart op de landingspagina.
+     */
+    public static function landingCard(): string
+    {
+        return 'Draai AimTrack op je eigen server (Docker, 5 min setup). Je logboek blijft daar staan. De AI-coach stuurt gegevens naar Anthropic, en die kun je uitzetten; mail, foutrapportage en een offsite backup gaan alleen naar buiten als je ze zelf inricht.';
     }
 
     /**
