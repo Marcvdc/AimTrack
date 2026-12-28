@@ -41,6 +41,6 @@ Env placeholders zijn toegevoegd aan `.env.example`; pas ze aan in `.env` voor s
 4. **Terugzetten:** de dumps zijn platte SQL (gzip), dus `psql` en geen `pg_restore`, en ze staan op het volume van de `backup`-dienst, niet in de `db`-container. De stappen staan in `docs/BACKUPS.md` onder *Een dump terugzetten*.
 
 ## Monitoring & Alerts
-- Controleer dat `cron.log` dagelijks een "Done"-regel bevat.
-- Een mislukte of uitgebleven run valt op doordat de hartslag uitblijft; zie `docs/BACKUPS.md`, *Melding als er iets misgaat*. Volumegebruik wordt niet bewaakt.
+- Een mislukte of uitgebleven run valt op doordat de hartslag uitblijft; zie `docs/BACKUPS.md`, *Melding als er iets misgaat*. Zonder ingestelde URL controleer je zelf of `cron.log` dagelijks een "Done"-regel bevat.
+- Voeg infra-monitoring toe voor volumegebruik en cron failures (bijv. tail `cron.log` of health endpoint).
 - De dumps blijven op het backups-volume en worden door de dienst zelf niet offsite gezet. In productie valt de VM, met dat volume, onder de versleutelde offsite-backup van de homelab; zie `docs/BACKUPS.md`.

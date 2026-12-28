@@ -1,5 +1,7 @@
 <?php
 
+use Symfony\Component\Yaml\Yaml;
+
 /**
  * Bewaakt dat de backup-container draait op het Debian-image (php:8.4-fpm-bookworm).
  *
@@ -85,7 +87,7 @@ test('de dump draait standaard om 00:00 UTC', function (string $bestand) {
 ]);
 
 test('de controle-database staat los van de app en bewaart niets op schijf', function () {
-    $compose = Symfony\Component\Yaml\Yaml::parseFile(base_path('docker/compose.prod.yml'));
+    $compose = Yaml::parseFile(base_path('docker/compose.prod.yml'));
     $controle = $compose['services']['dumpcontrole-db'];
 
     expect($controle['networks'])->toBe(['dumpcontrole'])
