@@ -407,6 +407,7 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
 
         $this->turnOptions = collect($this->turnOptions)
             ->merge($dbTurns)
+            ->merge(array_keys($this->turnAnalyses))
             ->unique()
             ->sort()
             ->values()

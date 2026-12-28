@@ -289,3 +289,21 @@ test('de analyse-job loopt niet langer dan de wachtrij hem met rust laat', funct
             ->toBeLessThan($c['retry_after'], "queue-connection '{$naam}' pakt de job opnieuw op voordat hij klaar mag zijn");
     }
 });
+
+test('een beurt waarvan de foto nog loopt of mislukt is, blijft na herladen bestaan', function (string $status): void {
+    $session = boardSession();
+    app(SessionShotService::class)->recordShot($session, 0, 0.5, 0.5);
+    SessionTurnAnalysis::create([
+        'session_id' => $session->id,
+        'turn_index' => 1,
+        'status' => $status,
+        'needs_review' => true,
+    ]);
+
+    // Zonder die beurt gaf 'Nieuwe beurt' hetzelfde nummer opnieuw uit, en overschreef
+    // de volgende foto de lopende analyse met een tweede betaalde.
+    Livewire::test(SessionShotBoard::class, ['session' => $session])
+        ->assertSet('turnOptions', [0, 1])
+        ->call('addTurn')
+        ->assertSet('currentTurnIndex', 2);
+})->with([SessionTurnAnalysis::STATUS_PENDING, SessionTurnAnalysis::STATUS_FAILED]);
