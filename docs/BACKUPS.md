@@ -39,7 +39,7 @@ De dienst stuurt alleen na succes een hartslag, naar een pulse-check bij een ext
 
 ### Wekelijkse controle
 
-`docker/backup/controleer-dump.sh` zet elke week de nieuwste dump terug in `dumpcontrole-db`, een lege Postgres die alles in het geheugen houdt en alleen voor de `backup`-dienst bereikbaar is. Daarna telt het script de rijen per tabel en vergelijkt die met de rijtelling die bij de dump is gemaakt. De kopie gaat altijd weer weg, ook na een fout. De controle faalt als de nieuwste dump ouder is dan 48 uur, niet terug te zetten is, andere aantallen geeft of geen gebruikers bevat.
+`docker/backup/controleer-dump.sh` zet elke week de nieuwste dump terug in `dumpcontrole-db`, een lege Postgres die alles in het geheugen houdt en alleen voor de `backup`-dienst bereikbaar is. Daarna telt het script de rijen per tabel en vergelijkt die met de rijtelling die bij de dump is gemaakt. De kopie gaat altijd weer weg, ook na een fout. De controle faalt als de nieuwste dump ouder is dan 48 uur, niet terug te zetten is, andere aantallen geeft, of als een van de tabellen `users`, `sessions`, `session_shots` en `weapons` leeg is.
 
 Dit bewijst dat de dump bruikbaar is. Het zegt niets over de uploads, de `.env` of een kopie buiten de deur; daarvoor is de herstelproef van de hele VM.
 

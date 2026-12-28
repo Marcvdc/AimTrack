@@ -16,14 +16,14 @@ set -euo pipefail
 
 CRON_SCHEDULE="${BACKUP_SCHEDULE:-0 0 * * *}"
 CRON_LOG="${BACKUP_LOG:-/backups/cron.log}"
-CRON_FILE="/etc/cron.d/aimtrack-backup"
+CRON_FILE="${CRON_FILE:-/etc/cron.d/aimtrack-backup}"
 BACKUP_RUNNER_SOURCE="${BACKUP_RUNNER_SOURCE:-/var/www/html/docker/backup/run-backup.sh}"
-BACKUP_RUNNER_TARGET="/usr/local/bin/run-backup"
+BACKUP_RUNNER_TARGET="${BACKUP_RUNNER_TARGET:-/usr/local/bin/run-backup}"
 
 # De wekelijkse controle draait alleen als er een wegwerp-database voor is ingesteld.
 CONTROLE_SCHEDULE="${CONTROLE_SCHEDULE:-0 1 * * 0}"
 CONTROLE_SOURCE="${CONTROLE_SOURCE:-/var/www/html/docker/backup/controleer-dump.sh}"
-CONTROLE_TARGET="/usr/local/bin/controleer-dump"
+CONTROLE_TARGET="${CONTROLE_TARGET:-/usr/local/bin/controleer-dump}"
 
 if [ ! -f "${BACKUP_RUNNER_SOURCE}" ]; then
   echo "[backup-entrypoint] Runner script ontbreekt op ${BACKUP_RUNNER_SOURCE}" >&2

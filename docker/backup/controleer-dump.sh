@@ -18,12 +18,16 @@ fail() {
 }
 
 check_db=""
+drop_check_db() {
+  local name="${check_db}"
+  check_db=""
+  [ -z "${name}" ] || dropdb "${connection[@]}" --if-exists --force "${name}" \
+    || fail "${name} opruimen mislukt"
+}
+
 finish() {
   local status=$?
-  if [ -n "${check_db}" ] && ! dropdb "${connection[@]}" --if-exists --force "${check_db}"; then
-    echo "[controle] ${check_db} opruimen mislukt" >&2
-    status=1
-  fi
+  (drop_check_db) || status=1
   if [ "${status}" -ne 0 ]; then
     echo "[controle] MISLUKT (exit ${status})" >&2
   fi
@@ -69,9 +73,16 @@ if ! diff "${expected}" - <<< "${actual}" >&2; then
   fail "de teruggezette database wijkt af van de rijtelling (< dump, > teruggezet)"
 fi
 
-users="$(awk -F '\t' '$1 == "public.users" { print $2 }' <<< "${actual}")"
-[ "${users:-0}" -gt 0 ] || fail "er staan geen gebruikers in de dump"
+summary=""
+for table in users sessions session_shots weapons; do
+  rows="$(awk -F '\t' -v table="public.${table}" '$1 == table { print $2 }' <<< "${actual}")"
+  [ "${rows:-0}" -gt 0 ] || fail "de tabel ${table} is leeg of ontbreekt"
+  summary="${summary}, ${table} ${rows}"
+done
 
-echo "[controle] Klopt: $(wc -l < "${expected}") tabellen, ${users} gebruikers"
+# Eerst opruimen: blijft er een kopie staan, dan mag er geen hartslag uit.
+drop_check_db
+
+echo "[controle] Klopt: $(wc -l < "${expected}") tabellen${summary}"
 
 bash "${HARTSLAG_SCRIPT:-/var/www/html/docker/backup/hartslag.sh}" CONTROLE_HARTSLAG_URL

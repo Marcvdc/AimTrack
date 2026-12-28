@@ -19,9 +19,20 @@ const VOLLEDIGE_DUMP = <<<'SQL'
 \restrict abc
 
 CREATE TABLE public.users (id bigint, name text);
-CREATE TABLE public.weapons (id bigint);
 
 COPY public.weapons (id) FROM stdin;
+1
+\.
+
+COPY public.migrations (id) FROM stdin;
+\.
+
+COPY public.sessions (id) FROM stdin;
+1
+\.
+
+COPY public.session_shots (id) FROM stdin;
+1
 \.
 
 COPY public.users (id, name) FROM stdin;
@@ -37,7 +48,7 @@ COPY public.users (id, name) FROM stdin;
 
 SQL;
 
-const RIJEN = "public.users\t2\npublic.weapons\t0\n";
+const RIJEN = "public.migrations\t0\npublic.session_shots\t1\npublic.sessions\t1\npublic.users\t2\npublic.weapons\t1\n";
 
 beforeEach(function () {
     $this->map = sys_get_temp_dir().'/aimtrack-backup-'.bin2hex(random_bytes(6));
@@ -49,11 +60,11 @@ beforeEach(function () {
     nepCommando($this->bin, 'pg_dump', 'cat "$NEP_DUMP"; exit "${NEP_DUMP_EXIT:-0}"');
     nepCommando($this->bin, 'curl', 'echo "args: $*" >> "$NEP_LOG"; cat >> "$NEP_LOG"; exit "${NEP_CURL_EXIT:-0}"');
     nepCommando($this->bin, 'createdb', 'echo "createdb $*" >> "$NEP_LOG"');
-    nepCommando($this->bin, 'dropdb', 'echo "dropdb $*" >> "$NEP_LOG"');
+    nepCommando($this->bin, 'dropdb', 'echo "dropdb $*" >> "$NEP_LOG"; exit "${NEP_DROP_EXIT:-0}"');
     nepCommando($this->bin, 'psql', <<<'BASH'
         case "$*" in
           *--tuples-only*) cat "$NEP_RIJEN" ;;
-          *) cat > /dev/null; exit "${NEP_RESTORE_EXIT:-0}" ;;
+          *) echo "restore $*" >> "$NEP_LOG"; cat > /dev/null; exit "${NEP_RESTORE_EXIT:-0}" ;;
         esac
         BASH);
 
@@ -205,6 +216,11 @@ test('de wekelijkse controle zet de nieuwste dump terug, ruimt op en geeft een h
         ->toContain('dropdb')
         ->toContain('--host dumpcontrole-db')
         ->toContain(HARTSLAG_URL);
+
+    $restore = collect(explode("\n", nepLog()))->first(fn (string $regel) => str_starts_with($regel, 'restore'));
+
+    expect($restore)->toContain('--set ON_ERROR_STOP=1')->toContain('--single-transaction')
+        ->and(strpos(nepLog(), 'dropdb'))->toBeLessThan(strpos(nepLog(), HARTSLAG_URL));
 });
 
 test('de wekelijkse controle faalt zonder hartslag', function (Closure $klaarzetten, array $omgeving, string $melding) {
@@ -225,11 +241,8 @@ test('de wekelijkse controle faalt zonder hartslag', function (Closure $klaarzet
     'geen rijtelling' => [fn () => zetDumpKlaar(rijen: null), [], 'rijtelling ontbreekt'],
     'terugzetten mislukt' => [fn () => zetDumpKlaar(), ['NEP_RESTORE_EXIT' => '3'], 'MISLUKT'],
     'kapot gzip-bestand' => [fn () => file_put_contents(zetDumpKlaar(), 'geen gzip'), [], 'MISLUKT'],
-    'andere aantallen' => [fn () => zetDumpKlaar(rijen: "public.users\t3\npublic.weapons\t0\n"), [], 'wijkt af'],
-    'geen gebruikers' => [function () {
-        zetDumpKlaar(rijen: "public.users\t0\n");
-        file_put_contents(test()->map.'/rijen', "public.users\t0\n");
-    }, [], 'geen gebruikers'],
+    'andere aantallen' => [fn () => zetDumpKlaar(rijen: str_replace("users\t2", "users\t3", RIJEN)), [], 'wijkt af'],
+    'opruimen mislukt' => [fn () => zetDumpKlaar(), ['NEP_DROP_EXIT' => '1'], 'opruimen mislukt'],
     'geen controle-database ingesteld' => [fn () => zetDumpKlaar(), ['CONTROLE_DB_HOST' => ''], 'CONTROLE_DB_HOST'],
 ]);
 
@@ -242,3 +255,41 @@ test('de wekelijkse controle weigert de database van de app', function () {
         ->and($process->getErrorOutput())->toContain('dezelfde host als DB_HOST')
         ->and(nepLog())->toBe('');
 });
+
+test('de wekelijkse controle faalt als een kerntabel leeg is', function (string $tabel) {
+    $rijen = preg_replace("/^public\\.{$tabel}\t\\d+$/m", "public.{$tabel}\t0", RIJEN);
+    zetDumpKlaar(rijen: $rijen);
+    file_put_contents($this->map.'/rijen', $rijen);
+
+    $process = draaiBackupscript('docker/backup/controleer-dump.sh');
+
+    expect($process->getExitCode())->not->toBe(0)
+        ->and($process->getErrorOutput())->toContain("de tabel {$tabel} is leeg")
+        ->and(nepLog())->toContain('dropdb')->not->toContain(HARTSLAG_URL);
+})->with(['users', 'sessions', 'session_shots', 'weapons']);
+
+test('de entrypoint plant de controle alleen met een wegwerp-database', function (string $host, bool $gepland) {
+    nepCommando($this->bin, 'cron', 'exit 0');
+
+    $process = draaiBackupscript('docker/backup/entrypoint.sh', [
+        'CONTROLE_DB_HOST' => $host,
+        'BACKUP_LOG' => $this->map.'/cron.log',
+        'CRON_FILE' => $this->map.'/cron',
+        'BACKUP_RUNNER_SOURCE' => base_path('docker/backup/run-backup.sh'),
+        'BACKUP_RUNNER_TARGET' => $this->map.'/run-backup',
+        'CONTROLE_SOURCE' => base_path('docker/backup/controleer-dump.sh'),
+        'CONTROLE_TARGET' => $this->map.'/controleer-dump',
+    ]);
+
+    expect($process->getExitCode())->toBe(0, $process->getErrorOutput());
+
+    $cron = file_get_contents($this->map.'/cron');
+
+    expect($cron)->toContain("0 0 * * * root {$this->map}/run-backup")
+        ->toContain('BACKUP_HARTSLAG_URL='.HARTSLAG_URL)
+        ->and(str_contains($cron, "0 1 * * 0 root {$this->map}/controleer-dump"))->toBe($gepland)
+        ->and(file_exists($this->map.'/controleer-dump'))->toBe($gepland);
+})->with([
+    'productie' => ['dumpcontrole-db', true],
+    'staging' => ['', false],
+]);
