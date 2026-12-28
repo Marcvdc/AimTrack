@@ -61,10 +61,10 @@ dat commando geldt het uitzetten alleen voor nieuwe gebruikers.
 ### Wie er binnen AimTrack meekijkt
 
 Je logboek hoort bij je eigen account. Ben je lid van een vereniging in AimTrack, dan zien
-de coaches en beheerders daarvan je sessies in een lijst, met datum, baan en score. Is het
-ook je actieve vereniging, dan kunnen ze een sessie openen en je handmatige reflectie en de
-AI-reflectie lezen. Wijzigen kunnen ze niets. Een beheerder van de vereniging ziet ook je
-naam en e-mailadres.
+de coaches en beheerders daarvan je sessies in een lijst, met je naam, datum, baan en score.
+Is het ook je actieve vereniging, dan kunnen ze een sessie openen en je handmatige reflectie
+en de AI-reflectie lezen. Wijzigen kunnen ze niets. Je e-mailadres ziet alleen een beheerder
+van de vereniging.
 
 ### Wat je browser bij derden ophaalt
 

@@ -6,6 +6,7 @@ use App\Enums\VerenigingRol;
 use App\Exceptions\Ai\AiKeyMissingException;
 use App\Filament\Pages\CoachPage;
 use App\Filament\Resources\CoachSessies\CoachSessieResource;
+use App\Filament\Resources\CoachSessies\Pages\ListCoachSessies;
 use App\Models\Session;
 use App\Models\User;
 use App\Models\Vereniging;
@@ -17,6 +18,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Laravel\Pennant\Feature;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -304,10 +306,17 @@ test('de docs zeggen dat een coach van je vereniging je sessies kan inzien', fun
     expect($coach->can('view', $session->fresh()))->toBeTrue()
         ->and($coach->can('update', $session->fresh()))->toBeFalse();
 
+    // Wat een coach te zien krijgt, moet ook in de docs staan: de naam wel, het e-mailadres niet.
+    Livewire::test(ListCoachSessies::class)
+        ->assertCanSeeTableRecords([$session])
+        ->assertSee($lid->name)
+        ->assertDontSee($lid->email);
+
     $readme = preg_replace('/\s+/', ' ', file_get_contents(base_path('docs/user/README.md')));
     $aiCoach = preg_replace('/\s+/', ' ', file_get_contents(base_path('docs/user/ai-coach.md')));
 
-    expect($readme)->toContain('de coaches en beheerders daarvan je sessies in een lijst')
+    expect($readme)->toContain('de coaches en beheerders daarvan je sessies in een lijst, met je naam, datum, baan en score')
+        ->and($readme)->toContain('Je e-mailadres ziet alleen een beheerder van de vereniging')
         ->and($aiCoach)->toContain('beheerders van je vereniging kunnen je sessies wel inzien')
         ->and($aiCoach)->not->toContain('blijft je data bij je eigen account');
 });
