@@ -255,3 +255,20 @@ test('entrypoint zet de rechten pas na de laatste artisan-cache', function () {
 
     removeEntrypointSandbox($root);
 });
+
+test('entrypoint stopt zichtbaar als een artisan-stap mislukt', function (string $stap) {
+    ['root' => $root, 'env' => $env] = entrypointSandbox();
+    writeEntrypointStub($root.'/bin/php', [
+        'if [ "$2" = "'.$stap.'" ]; then echo "fout in $2" >&2; exit 1; fi',
+        'exit 0',
+    ]);
+
+    $result = Process::env($env)
+        ->run(['bash', base_path('docker/entrypoint.sh'), 'touch', $root.'/exec-ran']);
+
+    expect($result->exitCode())->not->toBe(0)
+        ->and($result->errorOutput())->toContain('fout in '.$stap)
+        ->and(file_exists($root.'/exec-ran'))->toBeFalse();
+
+    removeEntrypointSandbox($root);
+})->with(['config:clear', 'config:cache', 'route:cache', 'view:cache', 'event:cache']);

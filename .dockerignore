@@ -24,6 +24,13 @@
 /public/build
 /public/hot
 
+# Gepubliceerd door artisan; de production-stage maakt ze zelf aan uit zijn eigen vendor
+/public/css
+/public/js
+/public/fonts
+/public/vendor
+/public/storage
+
 # Logs en OS-rommel
 *.log
 .DS_Store

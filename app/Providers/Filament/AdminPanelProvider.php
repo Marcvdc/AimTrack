@@ -7,6 +7,7 @@ use EslamRedaDiv\FilamentCopilot\FilamentCopilotPlugin;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\EmailVerification\EmailVerificationPrompt;
 use Filament\Auth\Pages\Register;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -45,11 +46,11 @@ class AdminPanelProvider extends PanelProvider
             ->darkModeBrandLogo(fn (): HtmlString => new HtmlString(
                 Blade::render('<x-aimtrack.wordmark size="28" />')
             ))
-            ->favicon(asset('img/aimtrack-logo.svg'))
+            ->favicon(fn (): string => asset('img/aimtrack-logo.svg'))
             ->colors([
                 'primary' => Color::hex('#64f4b3'),
             ])
-            ->font('Inter')
+            ->font('Inter', provider: LocalFontProvider::class)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->darkMode(true, isForced: true)
             ->sidebarWidth('14rem')
@@ -73,7 +74,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_LOGO_AFTER,
                 fn (): string => <<<'HTML'
-                    <div style="margin-top: 0.375rem; font-family: var(--at-font-mono); font-size: 0.625rem; letter-spacing: 0.12em; color: var(--at-muted);">
+                    <div style="margin-top: 0.375rem; font-family: var(--at-font-mono); font-size: var(--at-text-micro); letter-spacing: 0.12em; color: var(--at-muted);">
                         self-hosted
                     </div>
                 HTML,
@@ -120,7 +121,8 @@ class AdminPanelProvider extends PanelProvider
             ->plugins([
                 FilamentCopilotPlugin::make()
                     ->provider('anthropic')
-                    ->model('claude-haiku-4-5-20251001')
+                    // Eén plek voor het model: AI_MODEL via config/ai.php (#239).
+                    ->model(config('ai.model'))
                     // De system prompt staat in config/filament-copilot.php. Met een lege
                     // "extra" prompt voorkomen we dat het package diezelfde config-prompt
                     // nog een tweede keer als "## Additional Instructions" toevoegt.
@@ -134,9 +136,12 @@ class AdminPanelProvider extends PanelProvider
     }
 
     /**
-     * Inject design-token CSS variables (Signal Mint dark) and webfont links
-     * into the Filament admin panel <head>. Source of truth lives at
-     * resources/css/aimtrack-tokens.css and the design handoff under
+     * Inject design-token CSS variables (Signal Mint dark) and the self-hosted
+     * webfont stylesheet into the Filament admin panel <head>. The panel font
+     * uses LocalFontProvider without a URL, so Filament emits no font link of
+     * its own (no Bunny Fonts, #128) and relies on the @font-face from here.
+     * Source of truth lives at resources/css/aimtrack-tokens.css and the
+     * design handoff under
      * .ai/design-handoff/project/design-tokens.jsx.
      */
     private function aimTrackDesignAssets(): string
