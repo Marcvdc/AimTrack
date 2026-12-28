@@ -37,8 +37,13 @@ services:
       BACKUP_DIR: /backups
       BACKUP_PREFIX: ${BACKUP_PREFIX_PROD:-prod-db}
       RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
-      BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 3 * * *}"
+      BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 0 * * *}"
       BACKUP_LOG: /backups/cron.log
+      # Leeg: geen hartslag, dus ook geen melding als de dump of de controle uitblijft.
+      BACKUP_HARTSLAG_URL: ${BACKUP_HARTSLAG_URL:-}
+      CONTROLE_HARTSLAG_URL: ${CONTROLE_HARTSLAG_URL:-}
+      CONTROLE_SCHEDULE: "${CONTROLE_SCHEDULE:-0 1 * * 0}"
+      CONTROLE_DB_HOST: dumpcontrole-db
       DB_HOST: db
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-aimtrack}
@@ -53,6 +58,25 @@ services:
     volumes:
       - app_code:/var/www/html:ro
       - db_backups_prod:/backups
+    # default voor db en de hartslag naar buiten, dumpcontrole voor de wegwerp-database.
+    networks:
+      - default
+      - dumpcontrole
+
+  # Wegwerp-database voor de wekelijkse controle: docker/backup/controleer-dump.sh zet de
+  # nieuwste dump hier terug, telt de rijen en gooit hem weer weg. Alles staat in het
+  # geheugen. Geen wachtwoord: het netwerk is intern en alleen de backup-dienst zit erop.
+  # Niet in depends_on van backup: valt deze database uit, dan moet de dump doorgaan.
+  dumpcontrole-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: postgres -c fsync=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=128MB
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m
+    networks:
+      - dumpcontrole
 
   queue:
     image: ${REGISTRY_IMAGE}:${IMAGE_TAG}
@@ -99,6 +123,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+networks:
+  dumpcontrole:
+    internal: true
 
 volumes:
   app_code:

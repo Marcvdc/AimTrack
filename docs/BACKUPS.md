@@ -19,15 +19,33 @@ De dienst gebruikt dezelfde image als de app. In het kort:
 
 | Wat | Standaard in `docker/compose.prod.yml` | Instelbaar via `.env` |
 |---|---|---|
-| Schema | elke nacht om 03:00 (tijd van de container) | `BACKUP_SCHEDULE` |
+| Schema | elke nacht om 00:00 UTC, dus 01:00 of 02:00 Nederlandse tijd | `BACKUP_SCHEDULE` |
 | Bewaartermijn | 14 dagen | `BACKUP_RETENTION_DAYS` |
 | Bestandsnaam | `prod-db-JJJJMMDD-UUMMSS.sql.gz` | `BACKUP_PREFIX_PROD` |
 | Locatie | `/backups` in de container, volume `db_backups_prod` | |
 | Log | `/backups/cron.log` | |
+| Rijtelling | `prod-db-JJJJMMDD-UUMMSS.rijen.txt`, naast elke dump | |
+| Hartslag na een geslaagde dump | uit | `BACKUP_HARTSLAG_URL` |
+| Wekelijkse controle | zondag 01:00 UTC | `CONTROLE_SCHEDULE` |
+| Hartslag na een geslaagde controle | uit | `CONTROLE_HARTSLAG_URL` |
+
+De container draait in UTC. Het tijdstip is zo gekozen dat de dump het hele jaar klaar is voordat de backup van de VM om 03:00 Nederlandse tijd begint, zodat die de verse dump meeneemt.
 
 De dump is platte SQL, gezipt, gemaakt met `--no-owner --no-privileges`. Hij bevat alleen de database. De uploads in `storage` (volume `app_storage`) en de `.env` zitten er niet in; die komen alleen terug via de backup van de hele VM.
 
-De retentie ruimt alleen `*.sql.gz` op. Mislukt een dump, dan blijft er een los `.sql`-bestand (leeg of half gevuld) staan dat nooit vanzelf verdwijnt. Dat is meteen het teken dat er iets mis is.
+Een dump krijgt zijn naam pas als hij compleet is: `pg_dump` slaagde, de eindregel `dump complete` staat erin en er zit minstens een tabel in. Mislukt een van die drie, dan blijft er niets achter, eindigt de run met `MISLUKT` in het log en gaat er geen hartslag uit. De oude dumps blijven dan staan, want de retentie draait alleen na een geslaagde dump. Losse `.sql`-bestanden op het volume zijn restanten van vóór deze controle en mogen weg.
+
+### Melding als er iets misgaat
+
+De dienst stuurt alleen na succes een hartslag, naar een pulse-check bij een externe bewaking. Blijft die uit, dan mailt de bewaking. Zo valt ook een container die niet draait op, en dat kan de dienst zelf nooit melden. Zonder ingestelde URL gaat er niets uit en is er dus ook geen melding; het log zegt dat dan bij elke run. De URL is een geheim: wie hem heeft, kan de check groen houden. Zet hem in `.env` en niet in de repo. Neem als periode iets ruimer dan het schema, bijvoorbeeld 26 uur voor de dump en 8 dagen voor de controle.
+
+### Wekelijkse controle
+
+`docker/backup/controleer-dump.sh` zet elke week de nieuwste dump terug in `dumpcontrole-db`, een lege Postgres die alles in het geheugen houdt en alleen voor de `backup`-dienst bereikbaar is. Daarna telt het script de rijen per tabel en vergelijkt die met de rijtelling die bij de dump is gemaakt. De kopie gaat altijd weer weg, ook na een fout. De controle faalt als de nieuwste dump ouder is dan 48 uur, niet terug te zetten is, andere aantallen geeft, of als een van de tabellen `users`, `sessions`, `session_shots` en `weapons` leeg is.
+
+Dit bewijst dat de dump bruikbaar is. Het zegt niets over de uploads, de `.env` of een kopie buiten de deur; daarvoor is de herstelproef van de hele VM.
+
+De database moet in het geheugen passen (512 MB, inclusief ongeveer 55 MB voor een lege Postgres). Groeit hij daaroverheen, dan faalt de controle zichtbaar en moet `size` in `docker/compose.prod.yml` omhoog.
 
 De dumps staan onversleuteld op het volume, op dezelfde VM als de database. Ze beschermen tegen een fout in de applicatie of een verkeerde migratie, niet tegen het verlies van de VM. Daarvoor is de backup van de hele VM, en tegen het verlies van de host helpt pas de offsite-kopie die er nog niet is.
 
@@ -51,10 +69,18 @@ C exec backup sh -c 'zcat "$(ls -t /backups/*.sql.gz | head -n 1)" | tail -n 8 |
 
 Een bestand alleen zegt niets, kijk naar de eindregel. Sinds `pg_dump` 16.10 eindigt een dump op een regel `\unrestrict <token>` en staat `PostgreSQL database dump complete` een paar regels daarboven. Vandaar `tail -n 8` en niet `tail -n 3`.
 
-Een dump buiten het schema om, bijvoorbeeld vlak voor een riskante migratie:
+Een dump buiten het schema om, bijvoorbeeld vlak voor een riskante migratie, en de controle van de nieuwste dump:
 
 ```bash
 C exec backup /usr/local/bin/run-backup
+C exec backup /usr/local/bin/controleer-dump
+```
+
+De scripts en het cron-bestand worden bij het starten van de container klaargezet. Na een uitrol die de backup raakt, start je `backup` daarom opnieuw en kijk je of beide regels erin staan:
+
+```bash
+C restart backup
+C exec backup grep root /etc/cron.d/aimtrack-backup
 ```
 
 ## Een dump terugzetten
