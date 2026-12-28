@@ -5,7 +5,7 @@ Laatst bijgewerkt: 2026-11-14
 AimTrack kan sessies exporteren naar CSV of PDF voor de eigen verenigingsadministratie. De export is een hulpmiddel; de gebruiker blijft zelf verantwoordelijk voor de actuele eisen.
 
 ## Flow
-1. Gebruiker opent Filament **Export**-pagina.
+1. Gebruiker opent de pagina **Eigen trainingsoverzicht** (menugroep BEHEER).
 2. Formulier valideert periode (van/tot), optionele wapenselectie en formaat (CSV of PDF).
 3. `App\Services\Export\SessionExportService` haalt sessies + `session_weapons` van de ingelogde gebruiker op.
 4. Service bouwt records per sessie × wapen (datum, baan, locatie, wapen, kaliber, afstand, schoten, munitietype, groepering/score, notities).
@@ -18,7 +18,7 @@ AimTrack kan sessies exporteren naar CSV of PDF voor de eigen verenigingsadminis
 
 ## PDF
 - Eenvoudige Blade-view met periodekop, totalen per wapen/kaliber en tabel met sessies.
-- Disclaimer onderaan: "Let op: dit document is een hulpmiddel; controleer altijd zelf of dit voldoet aan de actuele eisen van de politie / korpschef voor een WM-4 aanvraag." (NL).
+- Disclaimer onderaan: "Let op: dit is een eigen trainingsoverzicht uit AimTrack. Het is niet afgetekend en niet gevalideerd; controleer zelf of het voldoet aan wat je vereniging of een instantie van je vraagt." (NL).
 - Render via lichte PDF-lib (bijv. Dompdf). Houd styles minimalistisch zodat printbaar is.
 
 ## Validatie & beveiliging
