@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\SplFileInfo;
 
 // #162: de design-handoff is een export uit Claude Design. De copy in de app is
 // eruit overgenomen, dus komen de onware claims hier terug (bij een nieuwe export
@@ -47,3 +49,20 @@ test('de handoff-bestanden bevatten de gecorrigeerde claim niet meer', function 
 
     expect($hits)->toBe([]);
 })->with('onware handoff-claims');
+
+// De export stond hier in drie kopieën, waardoor een correctie steeds maar een deel van
+// de bestanden raakte. `project/` is de enige bron.
+test('elk handoff-bestand staat er maar één keer', function (): void {
+    $files = Finder::create()
+        ->files()
+        ->in(base_path('.ai/design-handoff'))
+        ->name(['*.jsx', '*.html']);
+
+    $kopieen = collect($files)
+        ->groupBy(fn (SplFileInfo $file): string => $file->getFilename())
+        ->filter(fn (Collection $groep): bool => $groep->count() > 1)
+        ->map(fn (Collection $groep): array => $groep->map->getRelativePath()->all());
+
+    expect(iterator_count($files))->toBeGreaterThan(0)
+        ->and($kopieen->all())->toBe([]);
+});

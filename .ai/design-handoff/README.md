@@ -28,7 +28,7 @@ The design medium is **HTML/CSS/JS** — these are prototypes, not production co
 
 Dit bundel is het bronmateriaal waar de marketing- en app-copy uit is overgenomen, dus
 onjuiste beweringen hierin komen via een volgende ronde zo weer terug. Drie daarvan zijn
-gecorrigeerd in `project/` en in de beide afgeleide kopieën:
+gecorrigeerd:
 
 - **Geen WM-4-conformiteit.** WM-4 is het verlofdocument dat de korpschef afgeeft, geen
   voorgeschreven exportformaat en geen standaard waaraan software kan voldoen. De export is
@@ -46,7 +46,7 @@ gecorrigeerd in `project/` en in de beide afgeleide kopieën:
 - **Geen "verified".** Het T4-stempel had `VERIFIED` als label en heette een
   "verification badge". Dat is weg uit `logo-system.jsx`, `logo-treatments.jsx`, de
   artboard-subtitel in `AimTrack Designs.html` en de componentbeschrijving in
-  `design_handoff_aimtrack/README.md`.
+  `project/README.md`.
 
 Ook weggehaald omdat de dienst niet bestaat: de "NL-cloud" op de privacy-kaart en de
 keuringsbrief op de wapenkaart.
@@ -58,12 +58,14 @@ export zet de claims dus terug, tenzij iemand ze eerst in Claude Design weghaalt
 vangnet faalt `tests/Feature/DesignHandoffClaimsTest.php` zodra een van de bekende claims
 weer in de `.jsx`-, `.html`-, `.js`- of `.md`-bestanden van dit bundel staat (behalve deze README en `chats/`).
 
+**`project/` is de enige bron.** De export bevatte hetzelfde materiaal drie keer. De kopieën
+`project/design_handoff_aimtrack/` (gelijk aan `project/`) en `project/uploads/AimTrack (Remix)/`
+(een oudere versie) zijn weggehaald (#162); de README uit de eerste staat nu als
+`project/README.md`. Levert een volgende export die mappen weer mee, neem ze dan niet over:
+dezelfde test faalt zodra een bestand twee keer voorkomt.
+
 **Nog open, bewust niet door de agent beslist:**
 
-- Het bundel bestaat uit drie kopieën van hetzelfde materiaal (`project/`,
-  `project/design_handoff_aimtrack/` en `project/uploads/AimTrack (Remix)/`). Alle drie
-  zijn gecorrigeerd, maar ze blijven uit de pas lopen. Houd `project/` aan als bron en ruim
-  de andere twee op; dat is een keuze voor de eigenaar van het ontwerp.
 - Het prijsblok in `marketing.jsx` noemt een gehoste dienst ("Hosted bij AimTrack NL") en
   betaalde abonnementen die niet bestaan, en daarbinnen ook "Eigen AI-model (optioneel)",
   "SSO via KNSA" en "Batch-export". Geen van die drie bestaat in de app. Een prijsmodel
