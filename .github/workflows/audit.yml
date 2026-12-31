@@ -1,0 +1,58 @@
+# Legt composer.lock van main elk uur naast de advisories van Packagist.
+#
+# De audit in ci.yml draait alleen als er een commit of PR is. Op 2026-12-29 kwam er 's nachts een
+# kritieke RCE in Livewire uit (GHSA-cj62-77f8-5j8p, #276), en de eerste CI-run daarna was zeven
+# uur later. Dependabot meldde hem niet: het lek stond die dag wel bij Packagist, maar niet in
+# de database van GitHub waar Dependabot op leunt.
+#
+# Een rode run is de melding: GitHub mailt dan degene die het schema het laatst wijzigde, als
+# "Actions" in zijn meldingen aan staat. Dat herhaalt zich elk uur tot de update op main staat.
+# Ook een onbereikbare Packagist maakt de run rood, want dan is er niets gecontroleerd.
+#
+# Beperkingen: dit kijkt naar main en niet naar wat er in productie draait, GitHub kan een
+# geplande run later starten of overslaan, en in een publieke repo zet GitHub het schema uit na 60 dagen
+# zonder activiteit.
+name: Audit per uur
+
+on:
+  schedule:
+    # Niet op het hele uur: dan is het druk en starten runs later.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Composer audit (gepland)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      # --abandoned=ignore: een verlaten pakket is geen spoed en zou elk uur een mail geven.
+      # De audit in ci.yml faalt daar wel op.
+      - name: Run composer audit
+        run: |
+          set +e
+          composer audit --locked --abandoned=ignore --no-interaction --format=plain 2>&1 | tee composer-audit.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "### composer audit"
+            echo ""
+            echo '```'
+            cat composer-audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${status}" -ne 0 ]; then
+            echo "::error title=composer audit::Advisory op main, of de controle zelf is mislukt. Zie de job summary."
+          fi
+          exit "${status}"
