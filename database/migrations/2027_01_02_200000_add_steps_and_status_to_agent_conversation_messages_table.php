@@ -5,15 +5,18 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Migrations\AiMigration;
 
 /**
  * laravel/ai 1.x bewaart een beurt in `steps` en `status` in plaats van in `tool_calls`,
  * `tool_results` en `approval_state`. Afgeleid van de backfill in de upgrade guide van
- * laravel/ai, met één verschil: de oude kolommen en `meta` blijven ongewijzigd staan. Een
- * rollback zet alleen de code terug (docs/operations.md, "Migraties: alleen additief"), en
- * laravel/ai 0.11 moet dan op dit schema kunnen blijven schrijven en lezen.
+ * laravel/ai, met twee verschillen:
+ *
+ * - De oude kolommen en `meta` blijven ongewijzigd staan. Een rollback zet alleen de code terug
+ *   (docs/operations.md, "Migraties: alleen additief"), en laravel/ai 0.11 moet dan op dit schema
+ *   kunnen blijven schrijven en lezen.
+ * - Een gesprek dat op antwoord van de gebruiker wacht (de ask_user-tool van filament-copilot)
+ *   blijft wachten, zodat die vraag na de upgrade nog te beantwoorden is.
  */
 return new class extends AiMigration
 {
@@ -23,7 +26,7 @@ return new class extends AiMigration
 
         Schema::connection($this->getConnection())->table($table, function (Blueprint $blueprint): void {
             $blueprint->longText('steps')->nullable();
-            $blueprint->string('status', 25)->default(MessageStatus::Completed->value);
+            $blueprint->string('status', 25)->default('completed');
             $blueprint->text('tool_calls')->nullable()->change();
             $blueprint->text('tool_results')->nullable()->change();
             $blueprint->dropIndex('participant_index');
@@ -71,42 +74,73 @@ return new class extends AiMigration
         // Een resultaat kan op een latere rij staan dan de aanroep waar het bij hoort.
         $results = $rows->flatMap(fn (object $row): array => $this->decoded($row->tool_results))->keyBy('id');
 
+        $newestId = $this->query()->where('conversation_id', $conversationId)->max('id');
+        $converted = [];
+
         foreach ($rows as $row) {
+            $meta = $this->decoded($row->meta);
+            $content = (string) $row->content;
+            $reasoning = (string) ($meta['reasoning'] ?? '');
+
+            // Alleen de laatste beurt kan nog beantwoord worden, oudere open aanroepen vervallen.
+            $reasons = $row->id === $newestId
+                ? array_diff_key($this->decoded($row->approval_state)['pending'] ?? [], $results->all())
+                : [];
+
             $calls = collect($this->decoded($row->tool_calls))
-                ->filter(fn (array $call): bool => $results->has($call['id'] ?? ''))
-                ->map(fn (array $call): array => [
-                    ...$call,
-                    'result' => $results[$call['id']]['result'] ?? null,
-                    ...array_filter([
-                        'denied' => $results[$call['id']]['denied'] ?? false,
-                        'failed' => $results[$call['id']]['failed'] ?? false,
-                    ]),
-                ])
+                ->reject(fn (array $call): bool => in_array($call['id'] ?? '', $converted, true))
+                ->filter(fn (array $call): bool => $results->has($call['id'] ?? '') || array_key_exists($call['id'] ?? '', $reasons))
+                ->map(fn (array $call): array => $results->has($call['id'])
+                    ? $this->answeredCall($call, $results[$call['id']])
+                    : [...$call, 'approval_reason' => $reasons[$call['id']]])
                 ->values()
                 ->all();
 
-            $content = (string) $row->content;
-            $reasoning = (string) ($this->decoded($row->meta)['reasoning'] ?? '');
+            $converted = [...$converted, ...array_column($calls, 'id')];
+            $isPaused = collect($calls)->contains(fn (array $call): bool => ! array_key_exists('result', $call));
 
-            $steps = $calls !== [] && $content !== ''
-                ? [$this->step('', $calls), $this->step($content, [], $reasoning)]
-                : [$this->step($content, $calls, $reasoning)];
+            $steps = match (true) {
+                $isPaused => [$this->step($content, $calls, $reasoning, $meta['provider_content_blocks'] ?? [])],
+                $calls !== [] && $content !== '' => [$this->step('', $calls), $this->step($content, [], $reasoning)],
+                default => [$this->step($content, $calls, $reasoning)],
+            };
 
-            $this->query()->where('id', $row->id)->update(['steps' => json_encode($steps, JSON_THROW_ON_ERROR)]);
+            $this->query()->where('id', $row->id)->update([
+                'steps' => json_encode($steps, JSON_THROW_ON_ERROR),
+                'status' => $isPaused ? 'paused' : 'completed',
+            ]);
         }
     }
 
     /**
-     * @param  list<array<string, mixed>>  $calls
+     * @param  array<string, mixed>  $call
+     * @param  array<string, mixed>  $result
      * @return array<string, mixed>
      */
-    private function step(string $content, array $calls = [], string $reasoning = ''): array
+    private function answeredCall(array $call, array $result): array
+    {
+        return [
+            ...$call,
+            'result' => $result['result'] ?? null,
+            ...array_filter([
+                'denied' => $result['denied'] ?? false,
+                'failed' => $result['failed'] ?? false,
+            ]),
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $calls
+     * @param  array<array-key, mixed>  $replayBlocks
+     * @return array<string, mixed>
+     */
+    private function step(string $content, array $calls = [], string $reasoning = '', array $replayBlocks = []): array
     {
         return [
             'content' => $content,
             'tool_calls' => $calls,
             'reasoning' => $reasoning,
-            'replay_blocks' => [],
+            'replay_blocks' => $replayBlocks,
             'provider_tool_calls' => [],
         ];
     }

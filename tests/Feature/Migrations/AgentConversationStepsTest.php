@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Responses\Data\ToolResult;
 use Laravel\Ai\Storage\DatabaseConversationStore;
 
 /**
@@ -81,9 +82,70 @@ it('leest een gesprek van laravel/ai 0.11 na de migratie volledig terug', functi
         ->and($messages[2]->toolResults->first()->result)->toBe('score 92')
         ->and($messages[3]->content)->toBe('Sessie 7 ging goed.');
 
+    $this->assertDatabaseHas('agent_conversation_messages', ['id' => '01', 'steps' => '[]']);
+
     $steps = json_decode(DB::table('agent_conversation_messages')->where('id', '02')->value('steps'), true);
 
     expect($steps[1]['reasoning'])->toBe('Eerst opzoeken.');
+});
+
+it('zet elk gesprek om en niet alleen het eerste', function (): void {
+    insertLegacyAgentMessage($this->user, '01', ['role' => 'assistant', 'content' => 'Een.']);
+    insertLegacyAgentMessage($this->user, '02', ['role' => 'assistant', 'content' => 'Twee.', 'conversation_id' => 'gesprek-2']);
+
+    agentConversationStepsMigration()->up();
+
+    $messages = app(DatabaseConversationStore::class)->getLatestConversationMessages('gesprek-2', 10);
+
+    expect($messages->pluck('content')->all())->toBe(['Twee.']);
+});
+
+it('houdt een openstaande vraag van de coach beantwoordbaar', function (): void {
+    $call = ['id' => 'call_1', 'name' => 'ask_user', 'arguments' => ['question' => 'Welk wapen?']];
+    $blocks = [['type' => 'tool_use', 'id' => 'call_1', 'name' => 'ask_user', 'input' => ['question' => 'Welk wapen?']]];
+
+    insertLegacyAgentMessage($this->user, '01', ['role' => 'user', 'content' => 'Help me.']);
+    insertLegacyAgentMessage($this->user, '02', [
+        'role' => 'assistant',
+        'content' => 'Even een vraag.',
+        'tool_calls' => json_encode([$call]),
+        'meta' => json_encode(['provider' => 'anthropic', 'provider_content_blocks' => $blocks]),
+        'approval_state' => json_encode(['pending' => ['call_1' => 'Welk wapen?']]),
+    ]);
+
+    agentConversationStepsMigration()->up();
+
+    $store = app(DatabaseConversationStore::class);
+    $pending = $store->pendingApprovalsFor('gesprek-1');
+
+    expect($pending)->toHaveCount(1)
+        ->and($pending[0]->id)->toBe('call_1')
+        ->and($store->getLatestConversationMessages('gesprek-1', 10)[1]->replayBlocks)->toBe($blocks);
+
+    $store->storeApprovalResults('gesprek-1', [new ToolResult('call_1', 'ask_user', $call['arguments'], 'Luchtpistool')]);
+
+    expect($store->pendingApprovalsFor('gesprek-1'))->toBe([])
+        ->and($store->getLatestConversationMessages('gesprek-1', 10)->last()->toolResults->first()->result)->toBe('Luchtpistool');
+});
+
+it('neemt een aanroep die 0.11 op twee rijen bewaarde maar één keer over', function (): void {
+    $call = ['id' => 'call_1', 'name' => 'ask_user', 'arguments' => []];
+
+    insertLegacyAgentMessage($this->user, '01', [
+        'role' => 'assistant',
+        'content' => '',
+        'tool_calls' => json_encode([$call]),
+        'tool_results' => json_encode([[...$call, 'result' => 'Luchtpistool']]),
+        'approval_state' => json_encode(['pending' => []]),
+    ]);
+    insertLegacyAgentMessage($this->user, '02', ['role' => 'assistant', 'content' => 'Dank je.', 'tool_calls' => json_encode([$call])]);
+
+    agentConversationStepsMigration()->up();
+
+    $messages = app(DatabaseConversationStore::class)->getLatestConversationMessages('gesprek-1', 10);
+
+    expect($messages->whereInstanceOf(AssistantMessage::class)->flatMap->toolCalls->pluck('id')->all())->toBe(['call_1'])
+        ->and($messages->last()->content)->toBe('Dank je.');
 });
 
 it('koppelt een resultaat op een latere rij aan de juiste aanroep en laat onbeantwoorde aanroepen weg', function (): void {
