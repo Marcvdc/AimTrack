@@ -495,7 +495,8 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
             ->icon('heroicon-m-camera')
             ->modalHeading('Foto van de roos')
             ->modalDescription('AimTrack zet de verse kogelgaten om in markers. Oude treffers onder een plakker worden overgeslagen. '
-                .'Een nieuwe foto vervangt de schoten uit de vorige foto van deze beurt.')
+                .'Een nieuwe foto vervangt de schoten uit de vorige foto van deze beurt. '
+                .'De foto gaat daarvoor naar Anthropic, zonder de locatie en andere metadata.')
             ->modalSubmitActionLabel('Analyseren')
             /*
              * ALL_TURNS_VALUE is de sentinel voor de weergave van alle beurten

@@ -25,7 +25,7 @@ Hoe je vragen stelt aan de AI-coach en wat je kunt verwachten.
   [Wie er binnen AimTrack meekijkt](README.md#wie-er-binnen-aimtrack-meekijkt).
 - De AI-coach stuurt gegevens naar buiten, naar Anthropic (standaard
   `api.anthropic.com`): in de chat je vraag, bij een reflectie of wapeninzicht een
-  opdracht die AimTrack zelf opstelt. De chat
+  opdracht die AimTrack zelf opstelt, bij een roosfoto de foto met een vaste opdracht. De chat
   haalt zelf op wat hij nodig heeft, dus wat er meegaat hangt af van je vraag. Het kan
   gaan om:
   - **Sessies**: datum, baan en locatie, je ruwe sessienotities, je handmatige
@@ -36,6 +36,8 @@ Hoe je vragen stelt aan de AI-coach en wat je kunt verwachten.
     of uit gebruik is, en je vrije wapennotities.
   - **Eerdere AI-uitkomsten**: eerdere AI-reflecties op je sessies en eerdere
     AI-inzichten per wapen.
+  - **Roosfoto**: de foto die je uploadt, verkleind en zonder de locatie en andere
+    metadata, het aantal schoten dat je invult en het roostype van je sessie.
   - **Het chatgesprek**: je vragen en de eerdere berichten uit hetzelfde gesprek, en
     wat de coach over je heeft onthouden (herinneringen).
 

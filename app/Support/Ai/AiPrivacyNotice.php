@@ -8,6 +8,7 @@ use App\Filament\Copilot\Tools\SessionLookupTool;
 use App\Filament\Copilot\Tools\ShooterContextTool;
 use App\Filament\Copilot\Tools\WeaponLookupTool;
 use App\Services\Ai\ShooterCoach;
+use App\Services\Vision\TargetPhotoAnalyzer;
 
 /**
  * Eén bron voor wat AimTrack over de AI-datastroom beweert.
@@ -16,9 +17,10 @@ use App\Services\Ai\ShooterCoach;
  * ieder in eigen woorden en liepen daardoor uit de pas (#132). Alles wat naar
  * buiten gaat komt nu hiervandaan, zodat een correctie op één plek volstaat.
  *
- * Er zijn twee routes naar Anthropic: de knoppen voor een reflectie en een
- * wapeninzicht ({@see ShooterCoach}) en de chat op de
- * coachpagina (Filament Copilot, met de tools in {@see self::CHAT_TOOLS}).
+ * Er zijn drie routes naar Anthropic: de knoppen voor een reflectie en een
+ * wapeninzicht ({@see ShooterCoach}), de chat op de coachpagina (Filament
+ * Copilot, met de tools in {@see self::CHAT_TOOLS}) en de herkenning van
+ * schoten op een roosfoto ({@see TargetPhotoAnalyzer}).
  * {@see self::PATHS} legt per route vast welke velden meegaan; een test wijzigt
  * elk veld afzonderlijk en faalt zodra de werkelijkheid daarvan afwijkt, in
  * beide richtingen.
@@ -127,6 +129,9 @@ class AiPrivacyNotice
             'session_shots.turn_index',
             'session_shots.shot_index',
         ],
+        'roosfoto' => [
+            'sessions.target_type',
+        ],
     ];
 
     /**
@@ -153,6 +158,7 @@ class AiPrivacyNotice
         'wapenregel' => 'Per wapen in een sessie',
         'wapen' => 'Wapens',
         'ai' => 'Eerdere AI-uitkomsten',
+        'foto' => 'Roosfoto',
         'gesprek' => 'Het chatgesprek',
     ];
 
@@ -173,6 +179,7 @@ class AiPrivacyNotice
         'session_shots.y_normalized' => ['sessie', 'scores en treffpunten van je schoten, als statistiek'],
         'session_shots.turn_index' => ['sessie', 'scores en treffpunten van je schoten, als statistiek'],
         'session_shots.shot_index' => ['sessie', 'scores en treffpunten van je schoten, als statistiek'],
+        'sessions.target_type' => ['foto', 'het roostype van je sessie'],
         'session_weapons.distance_m' => ['wapenregel', 'afstand'],
         'session_weapons.rounds_fired' => ['wapenregel', 'aantal patronen'],
         'session_weapons.ammo_type' => ['wapenregel', 'munitiesoort'],
@@ -203,6 +210,16 @@ class AiPrivacyNotice
     public const CONVERSATION_LABELS = [
         'je vragen en de eerdere berichten uit hetzelfde gesprek',
         'wat de coach over je heeft onthouden (herinneringen)',
+    ];
+
+    /**
+     * Wat de fotoherkenning meestuurt buiten de modelvelden om.
+     *
+     * @var list<string>
+     */
+    public const PHOTO_LABELS = [
+        'de foto die je uploadt, verkleind en zonder de locatie en andere metadata',
+        'het aantal schoten dat je invult',
     ];
 
     /**
@@ -242,6 +259,7 @@ class AiPrivacyNotice
             }
         }
 
+        $fields['foto'] = [...self::PHOTO_LABELS, ...$fields['foto']];
         $fields['gesprek'] = self::CONVERSATION_LABELS;
 
         return array_filter($fields);
@@ -289,7 +307,7 @@ class AiPrivacyNotice
      */
     public static function panel(): string
     {
-        return 'De app en de database draaien op je eigen server. Voor elk AI-antwoord gaan er gegevens naar '.self::provider().': in de chat je vraag, bij een reflectie of wapeninzicht een opdracht die AimTrack zelf opstelt. Daarbij gaat mee '.self::sharedDataSentence().' Dat loopt op jouw eigen Claude-key of op de gedeelde key van je vereniging, dus onder dat account wordt het verwerkt. Zonder key doet AimTrack geen enkele AI-call. Een beheerder zet de AI-functie uit met '.self::FEATURE_FLAG.'=false en draait daarna '.self::PURGE_COMMAND.'; zonder dat commando blijft de AI aan voor iedereen die al eens heeft ingelogd toen hij aan stond.';
+        return 'De app en de database draaien op je eigen server. Voor elk AI-antwoord gaan er gegevens naar '.self::provider().': in de chat je vraag, bij een reflectie of wapeninzicht een opdracht die AimTrack zelf opstelt, bij een roosfoto de foto met een vaste opdracht. Daarbij gaat mee '.self::sharedDataSentence().' Dat loopt op jouw eigen Claude-key of op de gedeelde key van je vereniging, dus onder dat account wordt het verwerkt. Zonder key doet AimTrack geen enkele AI-call. Een beheerder zet de AI-functie uit met '.self::FEATURE_FLAG.'=false en draait daarna '.self::PURGE_COMMAND.'; zonder dat commando blijft de AI aan voor iedereen die al eens heeft ingelogd toen hij aan stond.';
     }
 
     /**
@@ -298,7 +316,7 @@ class AiPrivacyNotice
      */
     public static function landingCheckItem(): string
     {
-        return 'AI is optioneel en uit te zetten met '.self::FEATURE_FLAG.': zonder Claude-key geen enkele AI-call, met key gaan je vraag en je sessie- en wapengegevens naar Anthropic';
+        return 'AI is optioneel en uit te zetten met '.self::FEATURE_FLAG.': zonder Claude-key geen enkele AI-call, met key gaan je vraag en je sessie- en wapengegevens naar Anthropic, net als een roosfoto die je laat herkennen';
     }
 
     /**

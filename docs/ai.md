@@ -35,6 +35,6 @@ Dit document beschrijft hoe de AI-functionaliteit is ingericht en hoe je deze ve
 
 ## Privacy en dataretentie
 - AI krijgt alleen user-eigen data; queries filteren op `user_id`.
-- De AI-aanroepen gaan naar Anthropic (of de proxy uit `ANTHROPIC_BASE_URL` en `ANTHROPIC_URL`), met sessie- en wapengegevens waaronder serienummer en opslaglocatie. Welke velden per route meegaan staat in `App\Support\Ai\AiPrivacyNotice::PATHS`; wat AimTrack buiten de AI om naar buiten stuurt, staat in `docs/user/README.md`.
+- De AI-aanroepen gaan naar Anthropic (of de proxy uit `ANTHROPIC_BASE_URL` en `ANTHROPIC_URL`), met sessie- en wapengegevens waaronder serienummer en opslaglocatie, en bij het herkennen van schoten met de roosfoto. Welke velden per route meegaan staat in `App\Support\Ai\AiPrivacyNotice::PATHS`; wat AimTrack buiten de AI om naar buiten stuurt, staat in `docs/user/README.md`.
 - Uitzetten: `FEATURE_AIMTRACK_AI=false`, en daarna `php artisan pennant:purge aimtrack-ai`. Pennant bewaart de vlag per gebruiker zodra het menu hem opvraagt, dus zonder purge blijft de AI aan voor iedereen die al eens heeft ingelogd.
 - Bewaar AI-output in de database voor audit; verwijder op verzoek via standaard CRUD.

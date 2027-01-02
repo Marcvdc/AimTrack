@@ -27,11 +27,11 @@ draaien op je eigen server, en je logboek blijft daar staan.
 ### De AI-coach
 
 De AI-coach is de plek waar de meeste gegevens uit je logboek naar buiten gaan. Dat
-gebeurt op twee manieren: als je een reflectie of een wapeninzicht aanvraagt, en als je de chat
-op de coachpagina gebruikt. In beide gevallen gaan er gegevens naar Anthropic (standaard
+gebeurt op drie manieren: als je een reflectie of een wapeninzicht aanvraagt, als je de chat
+op de coachpagina gebruikt, en als je een roosfoto laat omzetten in schoten. Telkens gaan er gegevens naar Anthropic (standaard
 `api.anthropic.com`; een beheerder kan dat adres wijzigen met `ANTHROPIC_BASE_URL` en
 `ANTHROPIC_URL`): in de chat je vraag, bij een reflectie of wapeninzicht een opdracht die
-AimTrack zelf opstelt. De chat haalt zelf op wat hij nodig heeft, dus welke gegevens
+AimTrack zelf opstelt, bij een roosfoto de foto met een vaste opdracht. De chat haalt zelf op wat hij nodig heeft, dus welke gegevens
 meegaan hangt af van je vraag. Het kan gaan om:
 
 - **Sessies**: datum, baan en locatie, je ruwe sessienotities, je handmatige
@@ -42,6 +42,9 @@ meegaan hangt af van je vraag. Het kan gaan om:
   actief of uit gebruik is, en je vrije wapennotities.
 - **Eerdere AI-uitkomsten**: eerdere AI-reflecties op je sessies en eerdere
   AI-inzichten per wapen.
+- **Roosfoto**: de foto die je uploadt, verkleind en zonder de locatie en andere
+  metadata, het aantal schoten dat je invult en het roostype van je sessie. Het
+  origineel bewaart AimTrack bij de sessie, met de metadata er nog in.
 - **Het chatgesprek**: je vragen en de eerdere berichten uit hetzelfde gesprek, en
   wat de coach over je heeft onthouden (herinneringen).
 
