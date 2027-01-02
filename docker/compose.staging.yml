@@ -25,7 +25,7 @@ services:
       BACKUP_DIR: /backups
       BACKUP_PREFIX: ${BACKUP_PREFIX_STAGING:-staging-db}
       RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
-      BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 3 * * *}"
+      BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 0 * * *}"
       BACKUP_LOG: /backups/cron.log
       DB_HOST: db
       DB_PORT: 5432

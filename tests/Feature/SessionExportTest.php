@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Deviation;
+use App\Filament\Pages\ExportSessionsPage;
 use App\Models\Session;
 use App\Models\SessionShot;
 use App\Models\SessionWeapon;
@@ -8,6 +9,8 @@ use App\Models\User;
 use App\Models\Weapon;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\View;
+use Illuminate\View\View as ViewInstance;
 
 it('streams csv export with shared dataset and shots summary', function (): void {
     Carbon::setTestNow('2026-01-21');
@@ -121,4 +124,37 @@ it('renders pdf view with paginated session blocks', function (): void {
 
     $response->assertOk();
     $response->assertHeader('content-type', 'application/pdf');
+});
+
+/**
+ * #131: de export blijft inhoudelijk ongewijzigd, maar positioneert zichzelf niet
+ * langer als WM-4-materiaal. Naamgeving en disclaimer mogen niet terugveren.
+ */
+it('names the export page after what it is, without a compliance claim', function (): void {
+    $this->actingAs(User::factory()->create())
+        ->get(ExportSessionsPage::getUrl())
+        ->assertOk()
+        ->assertSee('Eigen trainingsoverzicht')
+        ->assertDontSee('WM-4')
+        ->assertDontSee('Export sessies');
+});
+
+it('carries a pdf disclaimer that makes no WM-4 or validation claim', function (): void {
+    $user = User::factory()->create();
+    Session::factory()->for($user)->create(['date' => '2026-01-18']);
+
+    $html = null;
+    View::composer('exports.sessions', function (ViewInstance $view) use (&$html): void {
+        // De PDF zelf is gecomprimeerd; dit is de HTML waar hij van gemaakt wordt.
+        $html ??= view()->file($view->getPath(), $view->getData())->render();
+    });
+
+    $this->actingAs($user)
+        ->get(route('exports.sessions.download', ['from' => '2026-01-01', 'to' => '2026-01-31', 'format' => 'pdf']))
+        ->assertOk();
+
+    expect($html)
+        ->toContain('Het is niet afgetekend en niet gevalideerd')
+        ->not->toContain('WM-4')
+        ->not->toContain('korpschef');
 });

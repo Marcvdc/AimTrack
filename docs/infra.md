@@ -64,7 +64,7 @@ Belangrijkste variabelen:
 - Logs gaan naar stdout/stderr (container-friendly) en/of Sentry wanneer geconfigureerd.
 
 ## Backups
-- Zie `docs/BACKUPS.md`. De `backup`-dienst in de prod-compose maakt elke nacht een `pg_dump` naar een eigen volume; uploads en `.env` worden niet apart gebackupt, die komen terug via de offsite-kopie van de VM in de homelab.
+- Zie `docs/BACKUPS.md`. De `backup`-dienst in de prod-compose maakt elke nacht een `pg_dump` naar een eigen volume; uploads en `.env` worden niet apart gebackupt, die komen terug via de backup van de hele VM in de homelab. Een offsite-kopie is er nog niet (#142).
 
 ## Deploy
 - Multi-stage Docker image mogelijk: builder (composer install zonder dev) + runtime (php-fpm + opcache).

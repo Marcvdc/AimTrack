@@ -1,9 +1,8 @@
 # Taalstatistieken van GitHub (Linguist).
 #
 # De repo werd als JavaScript gelabeld omdat `.ai/design-handoff/` de complete
-# export van de design-tool bevat: 47 `.jsx`-bestanden (~914 kB) plus de
-# bijbehorende HTML, in drie kopieën naast elkaar. Dat is aangeleverd
-# handoff-materiaal en geen applicatiecode, dus het telt niet mee.
+# export van de design-tool bevat: 16 `.jsx`-bestanden plus de bijbehorende HTML.
+# Dat is aangeleverd handoff-materiaal en geen applicatiecode, dus het telt niet mee.
 .ai/design-handoff/** linguist-vendored=true
 
 # Gebouwde front-end assets. Deze staan in .gitignore en horen niet in git,

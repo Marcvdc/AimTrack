@@ -14,7 +14,7 @@ class LandingPageController extends Controller
             'trendSeries' => $landingPageData->trendSeries(),
             'recentSessions' => $landingPageData->recentSessions(),
             'club' => $landingPageData->club(),
-            'partnerClubs' => $landingPageData->partnerClubs(),
+            'trustClubs' => $landingPageData->trustClubs(),
         ]);
     }
 }

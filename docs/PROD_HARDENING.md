@@ -100,7 +100,7 @@ Wil je het in een echt FPM-request zien: start in een wegwerpcontainer `php-fpm 
 
 ## Data & backup
 - [ ] Database backups (snapshot of dump) gepland en getest.
-- [ ] `pg_dump` in de image past bij de server: `docker compose -f docker/compose.prod.yml --env-file .env exec backup pg_dump --version` toont 16.x bij `postgres:16`. Een oudere client weigert een nieuwere server en laat een leeg `.sql` achter. De image haalt `postgresql-client-16` uit de PGDG-repository; gaat de database naar een nieuwe major, dan gaat de client in de `Dockerfile` mee.
+- [ ] `pg_dump` in de image past bij de server: `docker compose -f docker/compose.prod.yml --env-file .env exec backup pg_dump --version` toont 16.x bij `postgres:16`. Een oudere client weigert een nieuwere server, en dan komt er geen dump. De image haalt `postgresql-client-16` uit de PGDG-repository; gaat de database naar een nieuwe major, dan gaat de client in de `Dockerfile` mee.
 - [ ] Logretentie ingesteld (bijv. Docker logging driver/central log shipper).
 - [ ] Exporteerbare data (CSV/PDF) conform beleid opgeslagen/verwijderd na gebruik.
 
