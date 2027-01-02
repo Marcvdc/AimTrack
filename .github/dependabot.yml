@@ -29,6 +29,15 @@ updates:
         update-types:
           - minor
           - patch
+    # Playwright 1.66 en hoger stopt zodra stdin dichtgaat, en pest-plugin-browser laat
+    # stdin nog niet open: elke browsertest faalt dan (pestphp/pest#2125). Patches binnen
+    # 1.65 en security-updates komen wel door. Weg hiermee, samen met de ~ in package.json,
+    # zodra de plugin een release met de fix heeft.
+    ignore:
+      - dependency-name: playwright
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
 
   - package-ecosystem: github-actions
     directory: /

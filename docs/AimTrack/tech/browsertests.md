@@ -58,6 +58,11 @@ tests/Browser`. Bij een fout gaan de screenshots mee als artifact `browser-scree
 
 ## Valkuilen
 
+- `playwright` staat vast op `~1.65.1` in `package.json`. Vanaf 1.66 stopt `playwright run-server`
+  zodra stdin dichtgaat, en de plugin laat stdin niet open. Elke browsertest faalt dan met "is not
+  running or has stopped unexpectedly". Zie
+  [pestphp/pest#2125](https://github.com/pestphp/pest/issues/2125). Is de fix uitgebracht voor de
+  gebruikte pluginversie, haal dan de `~` en de `ignore` in `.github/dependabot.yml` samen weg.
 - `Page::waitForFunction()` van de plugin (v4.3.1) stuurt zijn verzoek nooit naar Playwright: de
   aanroep maakt een generator aan die niet doorlopen wordt, dus er wordt niet gewacht. Wacht met
   `$page->script()` en een belofte in de pagina, zoals `waitForMarkers()` in
