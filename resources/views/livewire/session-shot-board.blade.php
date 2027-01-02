@@ -56,6 +56,8 @@
                 <x-filament::icon icon="heroicon-m-plus" class="h-4 w-4" />
                 Nieuwe beurt
             </button>
+
+            {{ $this->uploadTurnPhotoAction }}
         @endif
 
         <button type="button" wire:click="toggleRings" role="switch" aria-checked="{{ $showRings ? 'true' : 'false' }}" aria-label="Toon ringnummers op de roos"
@@ -67,10 +69,37 @@
         </button>
     </div>
 
+    @php($turnAnalysis = $this->currentTurnAnalysis())
+    @if ($turnAnalysis && ($turnAnalysis['needs_review'] ?? false))
+        <div role="status"
+            @if (($turnAnalysis['status'] ?? '') === 'pending') wire:poll.5s="refreshData" @endif
+            style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--at-r-lg); border: 1px solid var(--at-line); background: var(--at-panel-2); color: var(--at-text); font-size: 13px;">
+            <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: var(--at-accent); color: var(--at-cta-text); font-weight: 600; font-size: 12px;">
+                @if (($turnAnalysis['status'] ?? '') === 'pending')
+                    Bezig
+                @elseif (($turnAnalysis['status'] ?? '') === 'failed')
+                    Mislukt
+                @else
+                    Controleren
+                @endif
+            </span>
+
+            <span style="flex: 1 1 260px;">{{ $turnAnalysis['reason'] }}</span>
+
+            @if ($canEdit && ($turnAnalysis['status'] ?? '') === 'done')
+                <button type="button" wire:click="confirmTurnReview"
+                    style="display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border-radius: var(--at-r-lg); background: var(--at-panel); border: 1px solid var(--at-line); color: var(--at-text); font-size: 13px; font-weight: 600; cursor: pointer;">
+                    Beurt bevestigen
+                </button>
+            @endif
+        </div>
+    @endif
+
     <div style="display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--at-panel); border: 1px solid var(--at-line); border-radius: var(--at-r-2xl);">
         <div
             x-data="targetBoard({
                 recordShot: (x, y) => $wire.recordShot(x, y),
+                moveShot: (id, x, y) => $wire.moveShot(id, x, y),
                 canEdit: @js($canEdit),
                 rawMarkers: @entangle('markers').live,
                 turns: @entangle('turnOptions').live,
@@ -81,7 +110,7 @@
             })"
             class="w-full flex flex-col lg:flex-row gap-6"
         >
-            <!-- Interactieve Roos: tik=schot, rechtsklik=verwijderen -->
+            <!-- Interactieve Roos: tik=schot, marker slepen=verplaatsen, rechtsklik=verwijderen -->
             <div class="w-full max-w-xl space-y-3">
                 <div
                     class="relative w-full aspect-square overflow-hidden"
@@ -91,14 +120,16 @@
                 >
                     <canvas x-ref="canvas" class="absolute inset-0 w-full h-full" style="cursor: crosshair; touch-action: manipulation;"
                     @pointerdown="handlePointerDown($event)"
-                    @pointerup="handlePointerUp($event)"
-                    @pointercancel="cancelPointer()"
+                    @touchstart="handleTouchStart($event)"
+                    @pointermove.window="handlePointerMove($event)"
+                    @pointerup.window="handlePointerUp($event)"
+                    @pointercancel.window="cancelPointer()"
                     @contextmenu.prevent="handleCanvasRightClick($event)"
                 ></canvas>
                 </div>
                 <p style="font-size: 11px; color: var(--at-muted); font-family: var(--at-font-mono); letter-spacing: 0.04em;">
                     @if ($canEdit)
-                        TIK = SCHOT · RECHTSKLIK OP EEN MARKER = VERWIJDEREN · OF VIA DE TABEL
+                        TIK = SCHOT · SLEEP EEN MARKER = VERPLAATSEN · RECHTSKLIK OP EEN MARKER = VERWIJDEREN · OF VIA DE TABEL
                     @else
                         ALLEEN-LEZEN WEERGAVE
                     @endif
@@ -146,10 +177,14 @@
         const TARGET_RADIUS_RATIO = 0.46;
         // Een aanraking die verder dan dit (in pixels) beweegt tussen neerzetten en
         // loslaten is een veeg of scroll, geen tik, en registreert geen schot.
+        // Begint die beweging op een marker, dan is het een sleep.
         const TAP_MAX_MOVEMENT = 10;
+        // Een marker is op een telefoon een paar pixels groot en een vinger niet.
+        // Geldt alleen voor slepen; een tik naast een marker plaatst gewoon een schot.
+        const TOUCH_GRAB_RADIUS = 22;
 
         const registerTargetBoard = () => {
-            window.targetBoard = ({ recordShot, canEdit, rawMarkers, turns, currentTurn, turnLegend, showRings, allTurnsValue }) => ({
+            window.targetBoard = ({ recordShot, moveShot, canEdit, rawMarkers, turns, currentTurn, turnLegend, showRings, allTurnsValue }) => ({
                 rawMarkers,
                 renderMarkers: [],
                 currentMarkers: [],
@@ -160,6 +195,10 @@
                 showRings: showRings ?? false,
                 canEdit,
                 pointerStart: null,
+                // De marker die nu versleept wordt, met zijn voorlopige plek. Los van
+                // de markers zelf, want die kunnen tijdens het slepen door de server
+                // vervangen worden.
+                drag: null,
                 init() {
                     this.scheduleDraw();
                     this.onMarkersUpdated(this.rawMarkers);
@@ -287,6 +326,13 @@
 
                     this.drawMarkers(ctx, size);
                 },
+                markerPosition(marker) {
+                    if (this.drag?.id === marker.id) {
+                        return { x: this.drag.x, y: this.drag.y };
+                    }
+
+                    return { x: marker.x ?? 0.5, y: marker.y ?? 0.5 };
+                },
                 markerRadius(size) {
                     return Math.max(4, size * 0.012);
                 },
@@ -296,8 +342,9 @@
                     }
 
                     this.currentMarkers.forEach((marker) => {
-                        const x = (marker.x ?? 0.5) * size;
-                        const y = (marker.y ?? 0.5) * size;
+                        const position = this.markerPosition(marker);
+                        const x = position.x * size;
+                        const y = position.y * size;
                         const radius = this.markerRadius(size);
 
                         ctx.save();
@@ -308,6 +355,23 @@
                         ctx.lineWidth = Math.max(2, size * 0.004);
                         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
                         ctx.stroke();
+
+                        // Hetzelfde nummer als in de tabel, want op een telefoon verwijder
+                        // je daar. Over alle beurten samen zijn de nummers niet uniek.
+                        if (marker.number && Number(this.currentTurn) !== this.allTurnsValue) {
+                            const onRightEdge = x > size * 0.92;
+
+                            ctx.font = `600 ${Math.max(12, Math.floor(size * 0.026))}px 'Inter', sans-serif`;
+                            ctx.textAlign = onRightEdge ? 'right' : 'left';
+                            ctx.textBaseline = 'middle';
+                            ctx.lineWidth = 3;
+                            ctx.strokeStyle = '#020617';
+                            ctx.fillStyle = '#ffffff';
+                            const labelX = x + (radius + 4) * (onRightEdge ? -1 : 1);
+                            ctx.strokeText(marker.number, labelX, y);
+                            ctx.fillText(marker.number, labelX, y);
+                        }
+
                         ctx.restore();
                     });
                 },
@@ -335,22 +399,24 @@
                 },
                 /*
                  * Het dichtstbijzijnde schot onder de aanwijzer, voor verwijderen via
-                 * rechtsklik. De trefzone is de getekende markerstraal plus een kleine
-                 * marge en schaalt mee met het bord. Een tik plaatst altijd een schot en
-                 * gebruikt dit dus niet.
+                 * rechtsklik en voor slepen. De trefzone is de getekende markerstraal plus
+                 * een kleine marge en schaalt mee met het bord; een vinger krijgt minstens
+                 * TOUCH_GRAB_RADIUS. Een tik plaatst altijd een schot en gebruikt dit dus
+                 * niet.
                  */
-                getMarkerAtPosition(event) {
+                getMarkerAtPosition(event, minimumRadius = 0) {
                     const rect = this.$refs.canvas.getBoundingClientRect();
                     const x = event.clientX - rect.left;
                     const y = event.clientY - rect.top;
-                    const hitRadius = this.markerRadius(rect.width) + 4;
+                    const hitRadius = Math.max(this.markerRadius(rect.width) + 4, minimumRadius);
                     let nearest = null;
                     let nearestDistance = Infinity;
 
                     for (const marker of this.currentMarkers) {
+                        const position = this.markerPosition(marker);
                         const distance = Math.hypot(
-                            x - (marker.x ?? 0.5) * rect.width,
-                            y - (marker.y ?? 0.5) * rect.height,
+                            x - position.x * rect.width,
+                            y - position.y * rect.height,
                         );
 
                         if (distance <= hitRadius && distance < nearestDistance) {
@@ -362,7 +428,7 @@
                     return nearest;
                 },
                 handleCanvasRightClick(event) {
-                    this.pointerStart = null;
+                    this.cancelPointer();
 
                     const isMouseRightButton = (event.pointerType ?? 'mouse') === 'mouse' && event.button === 2;
 
@@ -382,9 +448,27 @@
                     this.$wire.set('pendingDeleteShotId', marker.id);
                     this.$dispatch('open-modal', { id: 'delete-shot-modal' });
                 },
+                /*
+                 * Het bord vult op een telefoon de hele breedte, dus vegen over de roos
+                 * moet blijven scrollen. Alleen een aanraking die op een marker begint
+                 * houdt de pagina stil; anders claimt de browser de beweging en breekt
+                 * een pointercancel de sleep af.
+                 */
+                handleTouchStart(event) {
+                    if (! this.canEdit || event.touches.length !== 1) {
+                        return;
+                    }
+
+                    if (this.getMarkerAtPosition(event.touches[0], TOUCH_GRAB_RADIUS)) {
+                        event.preventDefault();
+                    }
+                },
                 handlePointerDown(event) {
-                    if (event.button !== 0 && event.pointerType === 'mouse') {
-                        this.pointerStart = null;
+                    const isMouse = event.pointerType === 'mouse';
+
+                    // Een tweede vinger is knijpen om te zoomen: geen tik en geen sleep.
+                    if (event.isPrimary === false || (isMouse && event.button !== 0)) {
+                        this.cancelPointer();
 
                         return;
                     }
@@ -393,18 +477,72 @@
                         id: event.pointerId,
                         x: event.clientX,
                         y: event.clientY,
+                        marker: this.canEdit
+                            ? this.getMarkerAtPosition(event, isMouse ? 0 : TOUCH_GRAB_RADIUS)
+                            : null,
                     };
+                },
+                movedDistance(event) {
+                    return Math.hypot(event.clientX - this.pointerStart.x, event.clientY - this.pointerStart.y);
+                },
+                handlePointerMove(event) {
+                    const start = this.pointerStart;
+
+                    if (! start?.marker || start.id !== event.pointerId) {
+                        return;
+                    }
+
+                    if (! start.origin) {
+                        if (this.movedDistance(event) <= TAP_MAX_MOVEMENT) {
+                            return;
+                        }
+
+                        start.origin = this.markerPosition(start.marker);
+                    }
+
+                    // De marker volgt de verplaatsing en springt niet onder de vinger,
+                    // zodat je hem ook naast je vingertop precies kunt neerleggen.
+                    const rect = this.$refs.board.getBoundingClientRect();
+
+                    this.drag = {
+                        id: start.marker.id,
+                        x: Math.min(Math.max(start.origin.x + (event.clientX - start.x) / rect.width, 0), 1),
+                        y: Math.min(Math.max(start.origin.y + (event.clientY - start.y) / rect.height, 0), 1),
+                    };
+                    this.scheduleDraw();
+                },
+                dropMarker() {
+                    const drag = this.drag;
+
+                    // De voorlopige plek blijft staan tot de server heeft geantwoord,
+                    // anders springt de marker even terug.
+                    Promise.resolve(moveShot(drag.id, drag.x, drag.y)).finally(() => {
+                        if (this.drag === drag) {
+                            this.drag = null;
+                            this.scheduleDraw();
+                        }
+                    });
                 },
                 handlePointerUp(event) {
                     const start = this.pointerStart;
 
-                    this.pointerStart = null;
-
-                    if (! start || start.id !== event.pointerId || ! this.canEdit) {
+                    if (! start || start.id !== event.pointerId) {
                         return;
                     }
 
-                    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_MAX_MOVEMENT) {
+                    this.handlePointerMove(event);
+
+                    const isTap = this.movedDistance(event) <= TAP_MAX_MOVEMENT;
+
+                    this.pointerStart = null;
+
+                    if (start.origin) {
+                        this.dropMarker();
+
+                        return;
+                    }
+
+                    if (! this.canEdit || ! isTap) {
                         return;
                     }
 
@@ -415,6 +553,13 @@
                     recordShot(x, y);
                 },
                 cancelPointer() {
+                    // Alleen een lopende sleep terugdraaien; een sleep die al is
+                    // losgelaten wacht nog op de server.
+                    if (this.pointerStart?.origin) {
+                        this.drag = null;
+                        this.scheduleDraw();
+                    }
+
                     this.pointerStart = null;
                 },
             });

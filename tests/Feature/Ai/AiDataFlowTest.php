@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\Deviation;
+use App\Enums\TargetType;
 use App\Enums\WeaponType;
 use App\Filament\Copilot\Tools\ScoreDriftTool;
 use App\Filament\Copilot\Tools\SessionLookupTool;
@@ -20,6 +21,8 @@ use App\Models\SessionWeapon;
 use App\Models\User;
 use App\Models\Weapon;
 use App\Services\Ai\ShooterCoach;
+use App\Services\Sessions\SessionShotService;
+use App\Services\Sessions\TurnPhotoAnalysisService;
 use App\Support\Ai\AiPrivacyNotice;
 use EslamRedaDiv\FilamentCopilot\Agent\ContextBuilder;
 use EslamRedaDiv\FilamentCopilot\Models\CopilotAgentMemory;
@@ -28,8 +31,10 @@ use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
 
 uses(RefreshDatabase::class);
@@ -85,6 +90,7 @@ function aiDataFlowFixture(): array
         'location' => 'Locatie Probe',
         'notes_raw' => 'Sessienotitie probe',
         'manual_reflection' => 'Reflectie probe',
+        'target_type' => TargetType::KKP_25M,
     ]);
 
     $entry = SessionWeapon::factory()->create([
@@ -109,6 +115,7 @@ function aiDataFlowFixture(): array
         'ring' => 10 - intdiv($i, 3),
         'score' => 10 - intdiv($i, 3),
         'metadata' => ['bron' => 'probe'],
+        'source' => SessionShotService::SOURCE_MANUAL,
     ]));
 
     $reflection = AiReflection::factory()->create([
@@ -212,6 +219,28 @@ function aiDataFlowCapture(Closure $call): string
     return $sent;
 }
 
+/**
+ * Wat de fotoherkenning feitelijk naar de API stuurt: opdracht, foto en berichten.
+ */
+function aiDataFlowPhoto(Session $session, ?int $expectedShotCount = 5): string
+{
+    return aiDataFlowCapture(fn () => app(TurnPhotoAnalysisService::class)->analyze(
+        Session::query()->findOrFail($session->id),
+        0,
+        'turn-photos/probe.jpg',
+        $expectedShotCount,
+        'local',
+    ));
+}
+
+function aiDataFlowStorePhoto(int $width = 60): void
+{
+    Storage::disk('local')->put(
+        'turn-photos/probe.jpg',
+        UploadedFile::fake()->image('probe.jpg', $width, 60)->getContent(),
+    );
+}
+
 dataset('ai-paden', [
     'reflectie' => [
         'reflectie',
@@ -240,6 +269,15 @@ dataset('ai-paden', [
     'chat: score-drift' => [
         'chat_scoredrift',
         fn (array $f): Closure => fn (): string => (string) aiDataFlowTool(new ScoreDriftTool, $f['user'])->handle(new Request([])),
+    ],
+    'roosfoto' => [
+        'roosfoto',
+        function (array $f): Closure {
+            Storage::fake('local');
+            aiDataFlowStorePhoto();
+
+            return fn (): string => aiDataFlowPhoto($f['session']);
+        },
     ],
 ]);
 
@@ -270,6 +308,25 @@ test('elk AI-pad stuurt precies de velden die AiPrivacyNotice voor dat pad opgee
 
     expect($detected)->toBe(array_values($declared));
 })->with('ai-paden');
+
+test('de fotoherkenning stuurt de foto en het ingevulde aantal mee, en de privacytekst zegt dat', function (): void {
+    Storage::fake('local');
+    aiDataFlowStorePhoto();
+    $session = aiDataFlowFixture()['session'];
+
+    $basis = aiDataFlowPhoto($session);
+
+    expect($basis)->toContain('"type":"image"')
+        ->and(aiDataFlowPhoto($session, 7))->not->toBe($basis);
+
+    aiDataFlowStorePhoto(width: 90);
+
+    expect(aiDataFlowPhoto($session))->not->toBe($basis);
+
+    foreach (AiPrivacyNotice::PHOTO_LABELS as $label) {
+        expect(AiPrivacyNotice::panel())->toContain($label);
+    }
+});
 
 test('elke tool die de chat kan aanroepen staat in AiPrivacyNotice', function (): void {
     // Uit het panel zelf, zodat een nieuwe resource, pagina of widget met

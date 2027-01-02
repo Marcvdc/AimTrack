@@ -4,6 +4,9 @@ namespace App\Providers;
 
 use App\Http\Responses\Auth\AdminLogoutResponse;
 use App\Services\Ai\ShooterCoach;
+use App\Services\Vision\ShotSelector;
+use App\Services\Vision\TargetPhotoAnalyzer;
+use App\Services\Vision\TargetPhotoPreparer;
 use App\Support\DateFormat;
 use App\Support\Features\AimtrackFeatureToggle;
 use App\Support\StoragePathInitializer;
@@ -25,6 +28,19 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(ShooterCoach::class, fn () => ShooterCoach::make());
         $this->app->singleton(AimtrackFeatureToggle::class);
+
+        /*
+         * De vision-diensten hebben scalaire instellingen in hun constructor, dus de
+         * container kan ze niet zelf samenstellen. Hier komen ze uit config/vision.php.
+         */
+        $this->app->bind(TargetPhotoAnalyzer::class, fn () => TargetPhotoAnalyzer::make());
+        $this->app->bind(TargetPhotoPreparer::class, fn () => new TargetPhotoPreparer(
+            maxDimension: (int) config('vision.max_image_dimension'),
+            jpegQuality: (int) config('vision.jpeg_quality'),
+        ));
+        $this->app->bind(ShotSelector::class, fn () => new ShotSelector(
+            (float) config('vision.min_shot_confidence'),
+        ));
 
         $this->app->bind(LogoutResponseContract::class, AdminLogoutResponse::class);
     }
@@ -50,6 +66,11 @@ class AppServiceProvider extends ServiceProvider
         // we overal leeg. InjectUserAnthropicKey zet op copilot/stream de key
         // van de gebruiker of de vereniging.
         Config::set('ai.providers.anthropic.key', null);
+
+        // Livewire keurt elke upload eerst zelf, standaard tot 12 MB, en een grote
+        // telefoonfoto strandde daar op een algemene fout. nginx en PHP laten 20 MB
+        // door; elk uploadveld houdt daarnaast zijn eigen maxSize.
+        Config::set('livewire.temporary_file_upload.rules', ['required', 'file', 'max:19456']);
 
         Queue::failing(function (JobFailed $event): void {
             Log::error('Queue job mislukt', [

@@ -4,12 +4,17 @@ namespace App\Livewire;
 
 use App\Models\Session;
 use App\Models\SessionShot;
+use App\Models\SessionTurnAnalysis;
 use App\Services\Sessions\SessionShotService;
 use App\Services\Sessions\ShotScoringService;
+use App\Services\Sessions\TurnPhotoAnalysisService;
 use App\Support\DateFormat;
+use App\Support\Features\AimtrackFeatureToggle;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
@@ -25,6 +30,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -63,6 +69,14 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
     /** @var array<int, array<string, string>> */
     public array $turnLegend = [];
 
+    /*
+     * Op slot, want deze vlag stuurt elke muterende actie op het bord aan. Zonder
+     * het slot zet een meekijker hem vanuit de browser op true en kan hij schoten
+     * verplaatsen, beurten bevestigen en foto's uploaden; dat laatste doet een
+     * betaalde vision-call op de sleutel van de schutter. De acties autoriseren
+     * daarnaast zelf, zodat de bewaking niet aan deze ene vlag hangt.
+     */
+    #[Locked]
     public bool $canEdit = false;
 
     public bool $showRings = false;
@@ -70,6 +84,9 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
     public bool $decimalNotation = true;
 
     public ?int $pendingDeleteShotId = null;
+
+    /** @var array<int, array<string, mixed>> */
+    public array $turnAnalyses = [];
 
     protected SessionShotService $shotService;
 
@@ -213,9 +230,26 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
         return number_format($result, $decimals, '.', '');
     }
 
-    public function recordShot(float $xNormalized, float $yNormalized): void
+    /**
+     * Mag de huidige gebruiker dit bord op dit moment wijzigen?
+     *
+     * De vlag uit mount() alleen is niet genoeg: de component houdt zijn state
+     * tussen requests vast, dus een recht dat intussen vervalt blijft anders
+     * gelden. Daarom hier opnieuw bij de bron langs.
+     */
+    private function mayEdit(): bool
     {
         if (! $this->canEdit) {
+            return false;
+        }
+
+        return Gate::allows('update', $this->session)
+            || $this->session->user_id === auth()->id();
+    }
+
+    public function recordShot(float $xNormalized, float $yNormalized): void
+    {
+        if (! $this->mayEdit()) {
             return;
         }
 
@@ -246,9 +280,34 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
         $this->resetTable();
     }
 
+    /**
+     * Versleep een bestaand schot naar een nieuwe plek.
+     *
+     * Bedoeld voor het corrigeren van een marker die uit een foto komt, maar werkt
+     * ook op handmatig geplaatste schoten; een verkeerde tik rechtzetten hoort net
+     * zo goed te kunnen.
+     */
+    public function moveShot(int $shotId, float $xNormalized, float $yNormalized): void
+    {
+        if (! $this->mayEdit()) {
+            return;
+        }
+
+        $shot = $this->session->shots()->find($shotId);
+
+        if (! $shot instanceof SessionShot) {
+            return;
+        }
+
+        $this->shotService->moveShot($shot, $xNormalized, $yNormalized);
+
+        $this->refreshData();
+        $this->resetTable();
+    }
+
     public function deleteShot(int $shotId): void
     {
-        if (! $this->canEdit) {
+        if (! $this->mayEdit()) {
             return;
         }
 
@@ -289,6 +348,8 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
     #[On('shots::refresh')]
     public function refreshData(): void
     {
+        $this->loadTurnAnalyses();
+
         $this->session->refresh()->load('shots');
 
         $grouped = $this->session->shots
@@ -320,6 +381,7 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
                 'score' => $shot->score,
                 'ring' => $shot->ring,
                 'turn_index' => $shot->turn_index,
+                'number' => $shot->shot_index + 1,
                 'turn_label' => $this->makeTurnLabel($shot->turn_index),
                 'color' => $this->getTurnColor($shot->turn_index),
             ])
@@ -345,6 +407,7 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
 
         $this->turnOptions = collect($this->turnOptions)
             ->merge($dbTurns)
+            ->merge(array_keys($this->turnAnalyses))
             ->unique()
             ->sort()
             ->values()
@@ -398,6 +461,123 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
             ->prepend('Alle beurten', 'all')
             ->prepend('Huidige beurt', 'current')
             ->all();
+    }
+
+    /**
+     * De foto-analyses per beurt, zodat het bord kan tonen welke beurt nog
+     * gecontroleerd moet worden.
+     */
+    protected function loadTurnAnalyses(): void
+    {
+        $this->turnAnalyses = $this->session
+            ->turnAnalyses()
+            ->get()
+            ->mapWithKeys(fn (SessionTurnAnalysis $analysis): array => [$analysis->turn_index => [
+                'status' => $analysis->status,
+                'needs_review' => $analysis->needs_review,
+                'reason' => $analysis->review_reason,
+                'detected' => $analysis->detected_count,
+                'expected' => $analysis->expected_shot_count,
+            ]])
+            ->all();
+    }
+
+    /**
+     * Upload een foto van de roos voor de huidige beurt.
+     *
+     * De analyse gaat naar de wachtrij en niet in dit verzoek: een vision-call met
+     * denkwerk duurde in de metingen ongeveer 90 seconden.
+     */
+    public function uploadTurnPhotoAction(): Action
+    {
+        return Action::make('uploadTurnPhoto')
+            ->label('Foto uploaden')
+            ->icon('heroicon-m-camera')
+            ->modalHeading('Foto van de roos')
+            ->modalDescription('AimTrack zet de verse kogelgaten om in markers. Oude treffers onder een plakker worden overgeslagen. '
+                .'Een nieuwe foto vervangt de schoten uit de vorige foto van deze beurt. '
+                .'De foto gaat daarvoor naar Anthropic, zonder de locatie en andere metadata.')
+            ->modalSubmitActionLabel('Analyseren')
+            /*
+             * ALL_TURNS_VALUE is de sentinel voor de weergave van alle beurten
+             * samen, geen beurt waar een foto bij hoort. Zonder deze grens landt
+             * de analyse op turn_index -1, en die kolom dwingt dat niet af op
+             * pgsql en SQL Server.
+             *
+             * Zonder AI-vlag of Claude-key faalt elke analyse gegarandeerd, dus dan
+             * is er geen knop, net als bij de andere AI-acties.
+             */
+            ->visible(fn (AimtrackFeatureToggle $features): bool => $this->mayEdit()
+                && $this->currentTurnIndex !== self::ALL_TURNS_VALUE
+                && $features->aiEnabled())
+            ->schema([
+                FileUpload::make('photo')
+                    ->label('Foto')
+                    ->image()
+                    // HEIC staat er bewust bij: dat levert een iPhone standaard, en
+                    // ImageMagick leest het. Zonder deze regel weigert de upload al
+                    // voordat de analyse eraan toekomt.
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/heic', 'image/heif'])
+                    // Onder de 20 MB van nginx en PHP, en gelijk aan de Livewire-grens in AppServiceProvider.
+                    ->maxSize(19456)
+                    ->disk('local')
+                    ->directory('turn-photos')
+                    ->visibility('private')
+                    ->required()
+                    ->helperText('Maak de foto het liefst recht van voren en vóór het plakken.'),
+                TextInput::make('expected_shot_count')
+                    ->label('Aantal schoten in deze beurt')
+                    ->numeric()
+                    ->minValue(1)
+                    ->maxValue(60)
+                    ->helperText('Laat leeg als je het niet zeker weet. Er wordt nooit een plakker '
+                        .'als schot geplaatst om aan dit aantal te komen.'),
+            ])
+            ->action(function (array $data, TurnPhotoAnalysisService $analyses): void {
+                $expected = filled($data['expected_shot_count'] ?? null)
+                    ? (int) $data['expected_shot_count']
+                    : null;
+
+                $analyses->queue($this->session, $this->currentTurnIndex, $data['photo'], $expected, 'local');
+
+                $this->loadTurnAnalyses();
+
+                Notification::make()
+                    ->title('Foto in behandeling')
+                    ->body('De schoten verschijnen zodra de analyse klaar is. Dat duurt ongeveer een minuut.')
+                    ->success()
+                    ->send();
+            });
+    }
+
+    /**
+     * De analyse van de beurt die nu getoond wordt, of null bij 'alle beurten'.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function currentTurnAnalysis(): ?array
+    {
+        return $this->turnAnalyses[$this->currentTurnIndex] ?? null;
+    }
+
+    /**
+     * Bevestigt de beurt: de schutter heeft de markers gezien en akkoord bevonden.
+     */
+    public function confirmTurnReview(TurnPhotoAnalysisService $analyses): void
+    {
+        if (! $this->mayEdit()) {
+            return;
+        }
+
+        $confirmed = $analyses->confirm($this->session, $this->currentTurnIndex);
+
+        $this->loadTurnAnalyses();
+
+        if (! $confirmed) {
+            return;
+        }
+
+        Notification::make()->title('Beurt bevestigd')->success()->send();
     }
 
     public function table(Table $table): Table
@@ -473,6 +653,7 @@ class SessionShotBoard extends Component implements HasActions, HasSchemas, HasT
                     ->icon('heroicon-m-trash')
                     ->visible(fn () => $this->canEdit)
                     ->requiresConfirmation()
+                    ->modalHeading(fn (SessionShot $record): string => 'Schot '.($record->shot_index + 1).' verwijderen?')
                     ->action(fn (SessionShot $record) => $this->deleteShot($record->id)),
             ])
             ->emptyStateHeading('Nog geen schoten geregistreerd')
