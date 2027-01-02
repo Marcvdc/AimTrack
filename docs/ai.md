@@ -1,6 +1,6 @@
 # AI
 
-Laatst bijgewerkt: 2026-12-07
+Laatst bijgewerkt: 2027-01-02
 
 Dit document beschrijft hoe de AI-functionaliteit is ingericht en hoe je deze veilig en betrouwbaar gebruikt.
 
@@ -13,6 +13,7 @@ Dit document beschrijft hoe de AI-functionaliteit is ingericht en hoe je deze ve
   - `GenerateSessionReflectionJob` – bouwt prompt met sessiecontext (datum, locatie, wapens, notities) en vraagt om samenvatting/went_well/needs_improvement/next_focus.
   - `GenerateWeaponInsightJob` – bouwt prompt met historische sessies per wapen en vraagt om trends/typical_issues/recommendations.
 - **AI-coach:** de pagina `App\Filament\Pages\CoachPage` draait op `eslam-reda-div/filament-copilot`. Gesprekken worden door het Copilot-pakket bewaard (tabellen `copilot_conversations` en `copilot_messages`). De coach heeft tools om sessies, wapens, scoredrift en schutterscontext op te zoeken en om een trainingsdoel vast te leggen (`app/Filament/Copilot/Tools/`). De tabel `coach_questions` is verwijderd (`database/migrations/2026_04_26_120000_drop_coach_questions_table.php`). De middleware `InjectUserAnthropicKey` zet bij `copilot/stream` de key van de gebruiker of de vereniging neer, of maakt de key leeg als die er niet is. De provider van de chat is Anthropic (`COPILOT_PROVIDER`, standaard `anthropic`).
+- **Gesprekstabellen van `laravel/ai`:** `agent_conversations` en `agent_conversation_messages`. Sinds `laravel/ai` 1.x staat een beurt in `steps` en `status`. De oude kolommen `tool_calls`, `tool_results` en `approval_state` worden niet meer gevuld, maar blijven nog een release staan zodat een rollback van de code werkt (zie `docs/operations.md`, *Migraties: alleen additief*). Ga je na zo'n rollback weer vooruit, dan ontbreken de antwoorden uit die tussentijd in de context die het model krijgt: hun `steps` is leeg. Opruimen van de oude kolommen is een aparte migratie in een latere release.
 
 ## Flow per use-case
 1. **Sessie-reflectie**: Filament-actie → queue-job → service-call → resultaat in `ai_reflections` → statuskolom in tabel/detail.
